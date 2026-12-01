@@ -54,9 +54,9 @@
     "semantic_hash": "4644ad5fef45333671f2123d03165848"
   },
   "app/Models/CakeCustomization.php": {
-    "mtime": 1792990863.0432384,
-    "seen": 1793000281.6845598,
-    "ast_hash": "07642e31ef9dd9383e52177140178497",
+    "mtime": 1793252927.460753,
+    "seen": 1793515638.5173266,
+    "ast_hash": "37ca0a2e5bf9e44393f7ec5cca7c3a9d",
     "semantic_hash": ""
   },
   "app/Models/CakeCustomizationLayer.php": {
@@ -408,9 +408,9 @@
     "semantic_hash": ""
   },
   "resources/views/admin/orders/index.blade.php": {
-    "mtime": 1793172069.7765021,
-    "seen": 1793245510.8301384,
-    "ast_hash": "a57327d8addd7c7b9d231fbfe8923dc2",
+    "mtime": 1793252927.461752,
+    "seen": 1793515638.5177076,
+    "ast_hash": "ff631727b7835de84eeee231c54a7ce8",
     "semantic_hash": ""
   },
   "resources/views/components/app-logo-icon.blade.php": {
@@ -468,9 +468,9 @@
     "semantic_hash": "60967f680125327cd6d6e27c2770a02f"
   },
   "resources/views/components/studio-layout.blade.php": {
-    "mtime": 1793172069.7844975,
-    "seen": 1793245510.8302186,
-    "ast_hash": "a359d919305baaee3e21afb20e531824",
+    "mtime": 1793252927.4637518,
+    "seen": 1793515638.5178003,
+    "ast_hash": "46b9b8110a5859b34ec87f863d64bcf9",
     "semantic_hash": ""
   },
   "resources/views/flux/icon/book-open-text.blade.php": {
@@ -1092,9 +1092,9 @@
     "semantic_hash": ""
   },
   "resources/js/cake-3d/viewer.js": {
-    "mtime": 1793159667.2063642,
-    "seen": 1793245510.8300974,
-    "ast_hash": "23240c09d3c62b7b04bfbde0f73d9aa9",
+    "mtime": 1793505356.1799393,
+    "seen": 1793515638.517664,
+    "ast_hash": "35bc95f90e234d3b010be645ef7774aa",
     "semantic_hash": ""
   },
   "resources/views/admin/designs/index.blade.php": {
@@ -1170,9 +1170,9 @@
     "semantic_hash": ""
   },
   "config/studio.php": {
-    "mtime": 1792990876.5180721,
-    "seen": 1793000281.6846948,
-    "ast_hash": "704d9e66af6777a259a1852f77d6d38d",
+    "mtime": 1793252927.4597545,
+    "seen": 1793515638.5174816,
+    "ast_hash": "11060f25537e9e1bfdc3016a235e77cc",
     "semantic_hash": ""
   },
   "resources/js/studio.js": {
@@ -1278,9 +1278,9 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/Shop/CartController.php": {
-    "mtime": 1793172069.6310844,
-    "seen": 1793245510.829718,
-    "ast_hash": "de6e345d0e9c46501784ce7c00617131",
+    "mtime": 1793252927.460753,
+    "seen": 1793515638.5172567,
+    "ast_hash": "f8a142817cc5a47c55109fd5142104b9",
     "semantic_hash": ""
   },
   "app/Http/Controllers/Shop/OrderTrackingController.php": {
@@ -1296,9 +1296,9 @@
     "semantic_hash": ""
   },
   "app/Http/Requests/Shop/StoreCakeCustomizationRequest.php": {
-    "mtime": 1793171929.340508,
-    "seen": 1793245510.829775,
-    "ast_hash": "a28e3260d7b5dd6c269f5325ad222010",
+    "mtime": 1793252927.4597545,
+    "seen": 1793515638.5173197,
+    "ast_hash": "8f5887bd2daf87c307d14dbffde3fed9",
     "semantic_hash": ""
   },
   "app/Services/Images/CutFaceFinder.php": {
@@ -1386,21 +1386,21 @@
     "semantic_hash": ""
   },
   "resources/views/shop/cart.blade.php": {
-    "mtime": 1793172069.7924922,
-    "seen": 1793245510.8303263,
-    "ast_hash": "507da1c790b4bc17b1cbddc6ad2ae32f",
+    "mtime": 1793252927.461752,
+    "seen": 1793515638.517914,
+    "ast_hash": "3f6ec509ba9fa0fd8e9c43860596fc2f",
     "semantic_hash": ""
   },
   "resources/views/shop/studio.blade.php": {
-    "mtime": 1793172069.7934923,
-    "seen": 1793245510.830329,
-    "ast_hash": "2bc1ee683c95008be2c0c7391d714035",
+    "mtime": 1793252968.517761,
+    "seen": 1793515638.5179172,
+    "ast_hash": "124f35c6e9827cc26f1eb5e9e7dc3f88",
     "semantic_hash": ""
   },
   "resources/views/shop/track.blade.php": {
-    "mtime": 1793172069.7934923,
-    "seen": 1793245510.8303313,
-    "ast_hash": "20d8e0dabf8bc6301b3671dbcc9bc19a",
+    "mtime": 1793252927.461752,
+    "seen": 1793515638.51792,
+    "ast_hash": "f74a4354fe0487ca7beef2d693bcb239",
     "semantic_hash": ""
   },
   "routes/admin.php": {
@@ -1509,6 +1509,24 @@
     "mtime": 1793172101.574494,
     "seen": 1793245510.8304157,
     "ast_hash": "1285d24edad974a400a9a443b344e19b",
+    "semantic_hash": ""
+  },
+  "database/migrations/2026_10_29_100000_add_message_color_to_cake_customizations_table.php": {
+    "mtime": 1793252927.1938558,
+    "seen": 1793515638.5176163,
+    "ast_hash": "10ed5fa3583e3fa0f44d91159219633a",
+    "semantic_hash": ""
+  },
+  "resources/views/components/order/message.blade.php": {
+    "mtime": 1793252927.2369683,
+    "seen": 1793515638.5177786,
+    "ast_hash": "be98bed0a46e5126c09f609d4758a9f9",
+    "semantic_hash": ""
+  },
+  "tests/Feature/Shop/MessageColorTest.php": {
+    "mtime": 1793253054.0109656,
+    "seen": 1793515638.5180206,
+    "ast_hash": "199f15b640c99ad905b9bece361a9acb",
     "semantic_hash": ""
   }
 }
