@@ -408,7 +408,7 @@
                                 </template>
                             </div>
                             <p x-show="message.trim() && selectedDesign" x-cloak class="mt-2 text-xs text-ink/65">The writing is shown on the plain cake's 3D view; with a design the baker adds it by hand.</p>
-                            <p x-show="message.trim() && cakeType === 'photo'" x-cloak class="mt-2 text-xs text-ink/65">On a photo cake the baker pipes the message around your photo.</p>
+                            <p x-show="message.trim() && cakeType === 'photo'" x-cloak class="mt-2 text-xs text-ink/65">On a photo cake the message is piped over your photo. Pick a color that stands out on it.</p>
                         </div>
                     </section>
 
@@ -618,6 +618,23 @@
                 get photoOnTop() {
                     return this.hasPhotoBase && this.variantTops.includes(this.layerCount);
                 },
+                // The message as up to three short lines, for the writing over a photo cake's picture in the 2D preview.
+                get messageLines() {
+                    const words = this.message.trim().split(/\s+/).filter(Boolean);
+                    const lines = [];
+                    words.forEach((word) => {
+                        const last = lines[lines.length - 1];
+                        if (last !== undefined && (last + ' ' + word).length <= 16) lines[lines.length - 1] = last + ' ' + word;
+                        else lines.push(word.length > 20 ? word.slice(0, 19) + '…' : word);
+                    });
+                    if (lines.length > 3) lines.splice(2, lines.length - 2, lines.slice(2).join(' ').slice(0, 15) + '…');
+                    return lines;
+                },
+                // Letter size for those lines on a top of radius r (photo pixels): smaller for longer or more lines.
+                messageSize(r) {
+                    const longest = Math.max(1, ...this.messageLines.map(line => line.length));
+                    return Math.min(r * 0.2, (r * 1.5) / (longest * 0.5), (r * 0.62) / Math.max(1, this.messageLines.length) / 1.1);
+                },
                 get totalPrice() {
                     return this.unitPrice * this.quantity;
                 },
@@ -632,9 +649,8 @@
                     };
                     return {
                         kg: Number(this.selectedSize?.weight_kg) || 2,
-                        // The message piped on the plain cake's top, in the picked icing color.
-                        // A photo cake has the customer's picture on top instead (the baker pipes any message round it).
-                        message: this.message.trim() && !this.photoTopUrl ? { text: this.message.trim(), color: this.messageColor } : null,
+                        // The message piped on the plain cake's top (over a photo cake's picture too), in the picked icing color.
+                        message: this.message.trim() ? { text: this.message.trim(), color: this.messageColor } : null,
                         photo: this.photoTopUrl,
                         layers: this.layers.map(layer => ({ sponge: surface(this.sponges, layer.sponge_id), cream: surface(this.creams, layer.cream_id) })),
                         // A picked design is drawn instead of the layers' outside: its cover photo, where the cake sits in it, its toppings,
@@ -925,6 +941,8 @@
                     if (this.can3d && rememberedView() === '3d') this.show3d();
 
                     this.$watch('cakeType', (type) => this.setCakeType(type));
+                    // The message over a photo cake's picture is in the piping script: fetch it before it is first needed.
+                    this.$watch('photoTopUrl', (url) => { if (url) document.fonts?.load("700 40px 'Dancing Script'").catch(() => null); });
                     this.$watch('layerCount', () => this.showPhoto());
 
                     // A design picked on the home page (?design=ID) starts selected.

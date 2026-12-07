@@ -12,7 +12,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
  * where Surface = { color, side, scale, top? } (side and top are picture URLs or null, scale is the grain size)
  * and message = { text, color } is piped on the plain cake's top in that icing color (makeWriting()); changing only
  * the message swaps the writing without building the cake again. photo (a picture URL, or null) makes a photo cake:
- * the picture is printed on the plain cake's top as a disc (cropped to a circle), in place of the rosettes and writing.
+ * the picture is printed over the plain cake's whole top (cropped to a circle) in place of the rosettes, the message piped over it.
  *
  * With a design ({ image, fit, toppings, topImage, frames? }) the outside is that design's photo instead: the photo is projected back onto a
  * cylinder (its front half as photographed, eased in towards the edges, mirrored round the back) and onto the top, on a pedestal stand like the photos, and
@@ -875,7 +875,7 @@ function makeWriting(text, color, radius, topY, anisotropy) {
     const position = geometry.attributes.position;
     const topR = radius - TOP_ROUND;
     for (let i = 0; i < position.count; i++) {
-        position.setY(i, topHeight(position.getX(i), position.getZ(i), topR, radius) + radius * 0.003);
+        position.setY(i, topHeight(position.getX(i), position.getZ(i), topR, radius) + radius * 0.006); // above a photo cake's print
     }
     geometry.computeVertexNormals();
 
@@ -1020,7 +1020,7 @@ function makePhotoTop(texture, radius, topY, anisotropy) {
     texture.anisotropy = anisotropy;
 
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-        map: texture, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4,
+        map: texture, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, // under the writing
         emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: GLOW.cream,
     }));
     mesh.position.y = topY;

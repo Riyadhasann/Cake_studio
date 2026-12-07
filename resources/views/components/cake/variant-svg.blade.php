@@ -115,6 +115,18 @@
                        preserveAspectRatio="xMidYMid slice" transform="matrix(1 0 0 {{ $squash }} 0 {{ round($top['cy'] * (1 - $squash), 3) }})" />
                 {{-- A soft shade towards the rim, so the print lies on the cake rather than over it --}}
                 <ellipse cx="{{ $top['cx'] }}" cy="{{ $top['cy'] }}" rx="{{ $rx }}" ry="{{ $ry }}" fill="url(#{{ $topId }}-shade)" />
+
+                {{-- The message piped over the picture in the icing color, on the part of the top the slice left (towards the back), flattened like the top --}}
+                @php $textY = round($top['cy'] - 0.45 * $rx, 1); @endphp
+                <g x-show="messageLines.length" transform="matrix(1 0 0 {{ $squash }} 0 {{ round($top['cy'] * (1 - $squash), 3) }})"
+                   text-anchor="middle" dominant-baseline="central"
+                   style="filter: drop-shadow(0 2px 2px rgb(45 28 12 / 0.4))">
+                    @foreach ([0, 1, 2] as $line)
+                        <text x="{{ $top['cx'] }}" style="font-family: 'Dancing Script', 'Brush Script MT', cursive; font-weight: 700; font-style: normal" :fill="messageColor" :font-size="messageSize({{ $rx }})"
+                              :y="{{ $textY }} + ({{ $line }} - (messageLines.length - 1) / 2) * messageSize({{ $rx }}) * 1.1"
+                              x-text="messageLines[{{ $line }}] ?? ''"></text>
+                    @endforeach
+                </g>
             </g>
         </g>
     @endif
