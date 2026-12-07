@@ -1,7 +1,7 @@
 # Graph Report - Cake_studio  (2026-12-07)
 
 ## Corpus Check
-- 240 files · ~96,699 words
+- 240 files · ~96,897 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: (none) 16, .css 2, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `59e7bc04`
+- Built from commit: `8670ac09`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -142,7 +142,7 @@
 7. `SiteSettings` - 21 edges
 8. `CakeDesignController` - 16 edges
 9. `SeamlessTexture` - 14 edges
-10. `CartService` - 13 edges
+10. `buildCake()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `{closure#1}()` --calls--> `completeVariant()`  [INFERRED]
@@ -389,7 +389,7 @@ Nodes (4): makeRosettes(), rosetteGeometry(), smoothSeam(), WOBBLE
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `User` connect `App\Models\User` to `ProfileUpdateTest.php`, `TwoFactorChallengeTest.php`, `UserFactory.php`, `PasswordResetTest.php`, `EmailVerificationTest.php`, `SecurityTest.php`, `Laravel\Fortify\Features`, `FortifyServiceProvider.php`?**
-  _High betweenness centrality (0.045) - this node is a cross-community bridge._
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
 - **Are the 34 inferred relationships involving `completeVariant()` (e.g. with `{closure#1}()` and `{closure#17}()`) actually correct?**
   _`completeVariant()` has 34 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `admin.cake-variants._base`, `admin.cake-variants._cut-face`, `admin.cake-variants._realism` to the rest of the system?**
@@ -397,8 +397,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `Cake3dTest.php` be split into smaller, more focused modules?**
   _Cohesion score 0.058279370952821465 - nodes in this community are weakly interconnected._
 - **Why does `PublicUploads` connect `PublicUploads` to `CartController.php`, `PublicUploads.php`, `Illuminate\View\View`, `FlavorAdminTest.php`, `App\Models\CreamFlavor`, `.update`, `Illuminate\Http\RedirectResponse`, `App\Models\CakeVariant`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Should `Illuminate\Database\Eloquent\Model` be split into smaller, more focused modules?**
   _Cohesion score 0.13450292397660818 - nodes in this community are weakly interconnected._
 - **Why does `SiteSettings` connect `PublicUploads` to `CartController.php`, `Illuminate\View\View`, `FlavorAdminTest.php`, `AdminControlTest.php`, `App\Models\CreamFlavor`, `PhotoCakeTest.php`, `FortifyServiceProvider.php`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
