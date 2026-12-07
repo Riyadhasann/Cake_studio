@@ -47,7 +47,7 @@ export const DESIGN_SPIN = 1.6; // turning speed of a design (OrbitControls unit
 export const PLAIN_SPIN = 2; // turning speed of the plain cake (same units; one turn in 30 s)
 export const DESIGN_TURN = 1; // which way a turn of photos goes round: 1 = each next photo shows the side that was on the right, -1 = on the left
 export const TURN_BLEND = 0.35; // how wide (radians, at most) neighbouring photos of a turn cross-fade into each other
-export const PHOTO_TOP = 0.86; // a photo cake's printed picture: its radius as a share of the cake's (a cream border shows round it)
+export const PHOTO_TOP = 0.995; // a photo cake's printed picture: its radius as a share of the cake's (it covers the whole top and curves over the rounded edge)
 export const CONTACT_SHADE = 0.45; // how dark the soft shadow is where the cake stands on the plate (0 = none)
 const SEGMENTS = 192;
 const STRIP_RATIO = 6; // wider than this (width / height) is a strip, wrapped once around the cake
@@ -974,17 +974,42 @@ function writingCanvases(text, color, aspect) {
 }
 
 /**
- * A photo cake's picture, printed on the top like an edible print: a disc that follows the top's hills, the picture
- * cropped to a circle from its middle, its top towards the back as the camera first sees it (like the writing).
+ * A photo cake's picture, printed over the whole top like an edible sheet: a disc that follows the top's hills and
+ * bends down over the rounded edge, the picture cropped to a circle from its middle, its top towards the back as the
+ * camera first sees it (like the writing).
  */
 function makePhotoTop(texture, radius, topY, anisotropy) {
     const topR = radius - TOP_ROUND;
-    const geometry = new THREE.CircleGeometry(radius * PHOTO_TOP, SEGMENTS);
+    const R = radius * PHOTO_TOP;
+    // Rings packed towards the edge, so the bend over the rounded rim is smooth; the picture is spread by position.
+    const geometry = new THREE.RingGeometry(0, R, SEGMENTS, 64);
+    const position = geometry.attributes.position;
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < position.count; i++) {
+        const [x, y] = [position.getX(i), position.getY(i)];
+        const d = Math.hypot(x, y);
+        const k = d > 0 ? (R * (1 - (1 - d / R) ** 2)) / d : 0;
+        position.setXY(i, x * k, y * k);
+        uv.setXY(i, (x * k / R + 1) / 2, (y * k / R + 1) / 2);
+    }
     geometry.rotateX(-Math.PI / 2);
     geometry.rotateY(Math.PI / 5);
-    const position = geometry.attributes.position;
+    const lift = radius * 0.003;
     for (let i = 0; i < position.count; i++) {
-        position.setY(i, topHeight(position.getX(i), position.getZ(i), topR, radius) + radius * 0.003);
+        const [x, z] = [position.getX(i), position.getZ(i)];
+        const d = Math.hypot(x, z);
+        if (d <= topR) {
+            position.setY(i, topHeight(x, z, topR, radius) + lift);
+        } else {
+            // Over the rim: its quarter circle (rimGeometry), a hair outside it.
+            const out = Math.min(d - topR, TOP_ROUND);
+            const a = Math.asin(out / TOP_ROUND);
+            const grow = (TOP_ROUND + lift) / TOP_ROUND;
+            const reach = topR + Math.sin(a) * TOP_ROUND * grow;
+            position.setX(i, (x / d) * reach);
+            position.setZ(i, (z / d) * reach);
+            position.setY(i, -TOP_ROUND + Math.cos(a) * TOP_ROUND * grow);
+        }
     }
     geometry.computeVertexNormals();
 

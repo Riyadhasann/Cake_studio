@@ -91,10 +91,10 @@
     @endif
     @if ($variant['base_image'] && ($top = $variant['top_face'] ?? null))
         @php
-            // A photo cake: the customer's picture printed on the round top, a little inside the rim, minus the slice
+            // A photo cake: the customer's picture printed over the whole round top, minus the slice
             // the cut took away (the cut's top edge, carried on past the rim). The picture is cropped to a circle,
             // then flattened to the top's ellipse.
-            $inset = 0.95;
+            $inset = 0.99;
             [$rx, $ry] = [$top['rx'] * $inset, $top['ry'] * $inset];
             [$cutLeft, $apex, $cutRight] = $top['cut'];
             $past = fn (array $p): array => [$apex[0] + ($p[0] - $apex[0]) * 6, $apex[1] + ($p[1] - $apex[1]) * 6];
