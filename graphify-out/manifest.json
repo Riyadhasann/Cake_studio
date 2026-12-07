@@ -468,9 +468,9 @@
     "semantic_hash": "60967f680125327cd6d6e27c2770a02f"
   },
   "resources/views/components/studio-layout.blade.php": {
-    "mtime": 1793252927.4637518,
-    "seen": 1793515638.5178003,
-    "ast_hash": "46b9b8110a5859b34ec87f863d64bcf9",
+    "mtime": 1796636001.9830832,
+    "seen": 1796636717.3110213,
+    "ast_hash": "3b46c040de865d1df0b8fa735fa929cd",
     "semantic_hash": ""
   },
   "resources/views/flux/icon/book-open-text.blade.php": {
@@ -1104,9 +1104,9 @@
     "semantic_hash": ""
   },
   "resources/views/components/studio-dropdown.blade.php": {
-    "mtime": 1793007052.753342,
-    "seen": 1793015215.1581295,
-    "ast_hash": "f8fc710738e5f360102a0087dcce7dbc",
+    "mtime": 1796636040.8396351,
+    "seen": 1796636717.311018,
+    "ast_hash": "f01344e920b6b5085c4a5ab6a28eeb00",
     "semantic_hash": ""
   },
   "database/seeders/images/designs/design-1.webp": {
@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "resources/images/title-banner.webp": {
-    "mtime": 1793075384.3314095,
-    "seen": 1793079358.5782528,
-    "ast_hash": "49b35046e2f3ccc572886ca2a9638972",
+    "mtime": 1796635950.3563066,
+    "seen": 1796636717.3113222,
+    "ast_hash": "8320111cbcdc230a89d675f5dd53785a",
     "semantic_hash": ""
   },
   "app/Http/Controllers/Admin/DashboardController.php": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "resources/views/admin/settings/index.blade.php": {
-    "mtime": 1796620704.731482,
-    "seen": 1796622412.767378,
-    "ast_hash": "f6c7d6dae0c0e60db40e4d58323f2491",
+    "mtime": 1796636045.273539,
+    "seen": 1796636717.3109317,
+    "ast_hash": "709d26579f43749f4ed0fc916f7a1cd8",
     "semantic_hash": ""
   },
   "resources/views/components/admin/alerts.blade.php": {
@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "resources/views/shop/studio.blade.php": {
-    "mtime": 1796634578.0253592,
-    "seen": 1796635013.745095,
-    "ast_hash": "bd15501cc21b1cfb896cac121f0676cc",
+    "mtime": 1796636128.3957179,
+    "seen": 1796636717.311134,
+    "ast_hash": "d5b632f46589081637354177baeaf0a8",
     "semantic_hash": ""
   },
   "resources/views/shop/track.blade.php": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "tests/Feature/Admin/AdminControlTest.php": {
-    "mtime": 1793100248.353979,
-    "seen": 1793245510.8303487,
-    "ast_hash": "2188a001faad3712335292c2ef06a40b",
+    "mtime": 1796636045.3071518,
+    "seen": 1796636717.3111584,
+    "ast_hash": "115f06d71d0b702f6efa61bffaa48be0",
     "semantic_hash": ""
   },
   "tests/Feature/Admin/SizeAdminTest.php": {
