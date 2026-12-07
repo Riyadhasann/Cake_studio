@@ -37,7 +37,7 @@
 
                 <div class="border-t border-line pt-4">
                     <h3 class="text-sm font-bold">Design page heading</h3>
-                    <p class="mt-0.5 text-xs text-text-secondary">The words on the title banner. The heading's last word is shown in green.</p>
+                    <p class="mt-0.5 text-xs text-text-secondary">The words on the title banner, centred under the shop name.</p>
                 </div>
                 <div>
                     <label for="hero_title" class="label">Heading</label>

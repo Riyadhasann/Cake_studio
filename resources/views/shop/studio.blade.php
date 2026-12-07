@@ -29,15 +29,11 @@
     >
         {{-- Hero: what this page does, and what there is to choose from --}}
         <div class="title-banner" data-reveal>
-            @php
-                // The heading and text the admin set on "Shop & pictures"; the heading's last word is in brand green.
-                $heroWords = explode(' ', trim($site->get('hero_title')));
-                $heroLast = array_pop($heroWords);
-            @endphp
-            <div class="mx-auto max-w-6xl px-4 sm:px-6"><div class="max-w-2xl">
-                <p class="eyebrow">{{ $site->get('name') }}</p>
-                <h1 class="heading mt-3 text-4xl sm:text-5xl">{{ implode(' ', $heroWords) }} <span class="text-brand">{{ $heroLast }}</span></h1>
-                <p class="mt-4 text-base font-medium leading-7 text-ink/80">
+            {{-- As on the bakery's inner pages: a small subtitle over the centred title, in charcoal; the admin sets both words on "Shop & pictures" --}}
+            <div class="mx-auto max-w-6xl px-4 sm:px-6"><div class="mx-auto max-w-2xl">
+                <p class="text-base font-semibold tracking-wide text-ink uppercase sm:text-lg">{{ $site->get('name') }}</p>
+                <h1 class="heading mt-1 text-4xl sm:text-5xl">{{ $site->get('hero_title') }}</h1>
+                <p class="mx-auto mt-3 max-w-xl text-sm font-medium leading-6 text-text-secondary sm:text-base">
                     @if ($site->has('hero_text'))
                         {{ $site->get('hero_text') }}
                     @else
@@ -165,24 +161,24 @@
                     <div class="inset-box mt-4 flex items-end justify-between gap-4 px-4 py-3" aria-live="polite" aria-atomic="true">
                         <div>
                             <p class="text-xs font-semibold text-brown">Total</p>
-                            <p class="mt-1 text-2xl font-extrabold leading-none text-ink">৳<span x-effect="countTo($el, totalPrice, format)"></span></p>
+                            <p class="mt-1 text-2xl font-extrabold leading-none text-deep">৳<span x-effect="countTo($el, totalPrice, format)"></span></p>
                         </div>
                         <p class="text-sm font-semibold text-ink/80" x-text="quantity + ' × ৳' + format(unitPrice)"></p>
                     </div>
 
                     {{-- How many cakes, then add them --}}
                     <div class="mt-4 flex items-center justify-between gap-3">
-                        <span class="text-xs font-semibold text-brown">Cakes</span>
-                        <div class="mr-auto inline-flex shrink-0 items-center rounded-lg border-2 border-brand bg-brand-soft p-0.5 shadow-brand" role="group" aria-label="How many cakes">
+                        <span class="sr-only">Cakes</span>
+                        <div class="inline-flex shrink-0 items-center gap-1" role="group" aria-label="How many cakes">
                             <button type="button" @click="decrement()" :disabled="quantity <= 1" aria-label="Decrease quantity"
-                                class="grid size-8 place-items-center rounded-md bg-white text-lg font-bold text-brand-dark shadow-box transition hover:bg-brand hover:text-white disabled:bg-transparent disabled:text-ink/30 disabled:shadow-none disabled:hover:text-ink/30">&minus;</button>
-                            <span class="w-8 text-center text-base font-extrabold text-brand-dark" x-text="quantity" aria-live="polite"></span>
+                                class="grid size-10 place-items-center rounded-lg border border-field bg-white text-lg text-ink transition hover:border-brand hover:text-brand disabled:text-ink/30 disabled:hover:border-field disabled:hover:text-ink/30">&minus;</button>
+                            <span class="grid h-10 w-11 place-items-center rounded-lg border border-field bg-white text-base font-bold text-ink" x-text="quantity" aria-live="polite"></span>
                             <button type="button" @click="increment()" :disabled="quantity >= maxQuantity" aria-label="Increase quantity"
-                                class="grid size-8 place-items-center rounded-md bg-white text-lg font-bold text-brand-dark shadow-box transition hover:bg-brand hover:text-white disabled:bg-transparent disabled:text-ink/30 disabled:shadow-none disabled:hover:text-ink/30">+</button>
+                                class="grid size-10 place-items-center rounded-lg border border-field bg-white text-lg text-ink transition hover:border-brand hover:text-brand disabled:text-ink/30 disabled:hover:border-field disabled:hover:text-ink/30">+</button>
                         </div>
-                        <button type="button" @click="openConfirm()" class="btn btn-sm">
+                        <button type="button" @click="openConfirm()" class="btn-cart flex-1">
+                            <svg class="size-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8h13l-1 12.5h-11L5.5 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
                             Add to Cart
-                            <svg class="size-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-3.22-3.22a.75.75 0 1 1 1.06-1.06l4.5 4.5a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 1 1-1.06-1.06l3.22-3.22H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>
                         </button>
                     </div>
                     <p class="mt-3 text-center text-xs text-ink/70">You can still review everything in your cart before you order.</p>
@@ -196,8 +192,8 @@
                         <div class="flex items-start justify-between gap-4">
                             <div>
                                 <div class="flex items-center gap-2.5">
-                                    <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">1</span>
-                                    <h2 id="layers-heading" class="text-base font-bold leading-none">How many layers?</h2>
+                                    <span class="step-dot grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-xs font-bold text-white" aria-hidden="true">1</span>
+                                    <h2 id="layers-heading" class="text-lg leading-tight font-extrabold sm:text-xl">How many layers?</h2>
                                 </div>
                                 <p class="mt-1.5 text-sm text-ink/70">More layers make a taller cake. The price stays the same.</p>
                             </div>
@@ -214,8 +210,8 @@
                     <section id="step-flavors" class="panel scroll-mt-20 p-5">
                         <div>
                             <div class="flex items-center gap-2.5">
-                                <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">2</span>
-                                <h2 class="text-base font-bold leading-none">Pick the flavors</h2>
+                                <span class="step-dot grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-xs font-bold text-white" aria-hidden="true">2</span>
+                                <h2 class="text-lg leading-tight font-extrabold sm:text-xl">Pick the flavors</h2>
                             </div>
                             <p class="mt-1.5 text-sm text-ink/70">A sponge and a cream for each layer. Layer 1 is at the bottom.</p>
                         </div>
@@ -288,8 +284,8 @@
                         <div class="flex items-start justify-between gap-4">
                             <div>
                                 <div class="flex items-center gap-2.5">
-                                    <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">3</span>
-                                    <h2 id="cake-type-heading" class="text-base font-bold leading-none">Select cake type</h2>
+                                    <span class="step-dot grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-xs font-bold text-white" aria-hidden="true">3</span>
+                                    <h2 id="cake-type-heading" class="text-lg leading-tight font-extrabold sm:text-xl">Select cake type</h2>
                                 </div>
                                 <p class="mt-1.5 text-sm text-ink/70">A finished design outside, or your own photo printed on the top. You still choose the layers inside.</p>
                             </div>
@@ -381,8 +377,8 @@
                         <div>
                             <div class="flex items-center justify-between gap-4">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">4</span>
-                                    <label for="message" class="text-base font-bold leading-none">Message on the cake</label>
+                                    <span class="step-dot grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-xs font-bold text-white" aria-hidden="true">4</span>
+                                    <label for="message" class="text-lg leading-tight font-extrabold sm:text-xl">Message on the cake</label>
                                 </div>
                                 <span class="text-xs text-ink/65" x-text="message.length + '/255'"></span>
                             </div>
@@ -416,8 +412,8 @@
                         <div class="flex items-start justify-between gap-4">
                             <div>
                                 <div class="flex items-center gap-2.5">
-                                    <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">5</span>
-                                    <h2 id="size-heading" class="text-base font-bold leading-none">Choose a size</h2>
+                                    <span class="step-dot grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-xs font-bold text-white" aria-hidden="true">5</span>
+                                    <h2 id="size-heading" class="text-lg leading-tight font-extrabold sm:text-xl">Choose a size</h2>
                                 </div>
                                 <p class="mt-1.5 text-sm text-ink/70">The size sets the starting price.</p>
                             </div>
@@ -441,17 +437,17 @@
             <div class="flex items-center justify-between gap-4">
                 <div>
                     <p class="text-xs font-semibold text-ink/80" x-text="(selectedSize?.label ?? '') + ' · ' + layerCount + ' layers · ' + quantity + ' × ৳' + format(unitPrice)"></p>
-                    <p class="text-xl font-extrabold leading-tight text-ink">৳<span x-effect="countTo($el, totalPrice, format)"></span></p>
+                    <p class="text-xl font-extrabold leading-tight text-deep">৳<span x-effect="countTo($el, totalPrice, format)"></span></p>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
-                    <div class="inline-flex shrink-0 items-center rounded-lg border-2 border-brand bg-brand-soft p-0.5 shadow-brand" role="group" aria-label="How many cakes">
+                    <div class="inline-flex shrink-0 items-center gap-1" role="group" aria-label="How many cakes">
                         <button type="button" @click="decrement()" :disabled="quantity <= 1" aria-label="Decrease quantity"
-                            class="grid size-8 place-items-center rounded-md bg-white text-lg font-bold text-brand-dark shadow-box transition hover:bg-brand hover:text-white disabled:bg-transparent disabled:text-ink/30 disabled:shadow-none disabled:hover:text-ink/30">&minus;</button>
-                        <span class="w-8 text-center text-base font-extrabold text-brand-dark" x-text="quantity" aria-live="polite"></span>
+                            class="grid size-10 place-items-center rounded-lg border border-field bg-white text-lg text-ink transition hover:border-brand hover:text-brand disabled:text-ink/30 disabled:hover:border-field disabled:hover:text-ink/30">&minus;</button>
+                        <span class="grid h-10 w-11 place-items-center rounded-lg border border-field bg-white text-base font-bold text-ink" x-text="quantity" aria-live="polite"></span>
                         <button type="button" @click="increment()" :disabled="quantity >= maxQuantity" aria-label="Increase quantity"
-                            class="grid size-8 place-items-center rounded-md bg-white text-lg font-bold text-brand-dark shadow-box transition hover:bg-brand hover:text-white disabled:bg-transparent disabled:text-ink/30 disabled:shadow-none disabled:hover:text-ink/30">+</button>
+                            class="grid size-10 place-items-center rounded-lg border border-field bg-white text-lg text-ink transition hover:border-brand hover:text-brand disabled:text-ink/30 disabled:hover:border-field disabled:hover:text-ink/30">+</button>
                     </div>
-                    <button type="button" @click="openConfirm()" class="btn">Add to Cart</button>
+                    <button type="button" @click="openConfirm()" class="btn-cart"><svg class="size-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 8h13l-1 12.5h-11L5.5 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg> Add to Cart</button>
                 </div>
             </div>
         </div>
@@ -489,7 +485,7 @@
                     <p x-show="message.trim()" class="mt-2 text-ink/80">Message: &ldquo;<span x-text="message"></span>&rdquo;
                         <span class="ml-1 inline-flex items-center gap-1 whitespace-nowrap text-xs text-ink/70"><span class="inline-block size-3 rounded-full border border-line" :style="'background-color: ' + messageColor" aria-hidden="true"></span><span x-text="messageColorName + ' icing'"></span></span></p>
                     <p class="mt-3 flex items-baseline justify-between border-t border-line pt-3 font-semibold">
-                        Total <span class="text-xl font-extrabold text-ink">৳<span x-text="format(totalPrice)"></span></span>
+                        Total <span class="text-xl font-extrabold text-deep">৳<span x-text="format(totalPrice)"></span></span>
                     </p>
                 </div>
 

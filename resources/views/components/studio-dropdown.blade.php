@@ -11,9 +11,9 @@
             aria-haspopup="listbox" :aria-expanded="open" aria-labelledby="{{ $labelledby }} {{ $id }}-button"
             @click="open = !open; active = Math.max(0, ({{ $options }}).findIndex(o => {{ $selected }})); if (open) $nextTick(() => $refs.list.focus())"
             @keydown.arrow-down.prevent="open = true; active = Math.max(0, ({{ $options }}).findIndex(o => {{ $selected }})); $nextTick(() => $refs.list.focus())"
-            class="group flex w-full items-center gap-2.5 rounded-lg border-2 bg-linear-to-r from-brand-soft/70 to-white px-2.5 py-1.5 text-left shadow-lift transition hover:border-brand hover:from-brand-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/25"
-            :class="open ? 'border-brand ring-3 ring-brand/15' : 'border-brand/45'">
-        <span class="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-white shadow-sm" aria-hidden="true">
+            class="group flex w-full items-center gap-2.5 rounded-lg border bg-white px-2.5 py-2 text-left transition hover:border-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/18"
+            :class="open ? 'border-brand ring-3 ring-brand/18' : 'border-field'">
+        <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-mint text-brand" aria-hidden="true">
             @if ($icon === 'layers')
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
             @else
@@ -22,9 +22,9 @@
         </span>
         <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-bold leading-tight text-ink" x-text="{{ $current }}"></span>
-            <span class="block text-xs font-semibold text-brand" x-text="{{ $currentMeta }}"></span>
+            <span class="block text-xs font-semibold text-text-secondary" x-text="{{ $currentMeta }}"></span>
         </span>
-        <svg class="h-5 w-5 shrink-0 rounded-md bg-white p-0.5 text-brand shadow-sm transition-transform duration-200" :class="open && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>
+        <svg class="h-5 w-5 shrink-0 text-brand transition-transform duration-200" :class="open && 'rotate-180'" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>
     </button>
 
     <ul x-show="open" x-cloak x-ref="list" role="listbox" tabindex="-1" aria-labelledby="{{ $labelledby }}"
@@ -38,7 +38,7 @@
         @keydown.enter.prevent="document.getElementById('{{ $id }}-option-' + active)?.click()"
         @keydown.space.prevent="document.getElementById('{{ $id }}-option-' + active)?.click()"
         @keydown.tab="open = false"
-        class="absolute inset-x-0 z-30 mt-1 max-h-72 origin-top overflow-auto rounded-lg border-2 border-brand/40 bg-white p-1 shadow-lift focus:outline-none">
+        class="absolute inset-x-0 z-30 mt-1 max-h-72 origin-top overflow-auto rounded-xl border border-line bg-white p-1 shadow-lift focus:outline-none">
         <template x-for="(o, i) in {{ $options }}" :key="i">
             <li :id="'{{ $id }}-option-' + i" role="option" :aria-selected="{{ $selected }}"
                 @click="{{ $pick }}; open = false; $refs.button.focus()" @mouseenter="active = i"
@@ -49,7 +49,7 @@
                     <svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0l-3.5-3.5a1 1 0 1 1 1.4-1.4l2.8 2.8 6.8-6.8a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
                 </span>
                 <span class="flex-1 font-semibold text-ink" x-text="{{ $label }}"></span>
-                <span class="font-bold text-brand" x-text="{{ $meta }}"></span>
+                <span class="font-bold text-deep" x-text="{{ $meta }}"></span>
             </li>
         </template>
     </ul>

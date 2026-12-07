@@ -62,7 +62,7 @@ test('the admin changes the shop name, contact details and design page heading',
     $this->get(route('cake-studio.index'))
         ->assertOk()
         ->assertSee('Sweet Layers')
-        ->assertSee('Build your dream <span class="text-brand">cake</span>', false)
+        ->assertSee('Build your dream cake')
         ->assertSee('Pick everything yourself.')
         ->assertSee('hello@sweet.test')
         ->assertSee('tel:+8801700000000', false);
