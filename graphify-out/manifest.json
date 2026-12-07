@@ -1092,9 +1092,9 @@
     "semantic_hash": ""
   },
   "resources/js/cake-3d/viewer.js": {
-    "mtime": 1796623215.6933053,
-    "seen": 1796625115.0124316,
-    "ast_hash": "e89fb9b4821b53863fae58ba363b8e61",
+    "mtime": 1796634487.4223611,
+    "seen": 1796635013.7448118,
+    "ast_hash": "48eead93c1e8e4d80123fba82840fe9a",
     "semantic_hash": ""
   },
   "resources/views/admin/designs/index.blade.php": {
@@ -1368,9 +1368,9 @@
     "semantic_hash": ""
   },
   "resources/views/components/cake/variant-svg.blade.php": {
-    "mtime": 1796623228.758272,
-    "seen": 1796625115.0125465,
-    "ast_hash": "b6c037fd62c6af5c25506d94fa3eb8a5",
+    "mtime": 1796634643.8339014,
+    "seen": 1796635013.744931,
+    "ast_hash": "ce1e612e737e0c0ff39f9794801dc57c",
     "semantic_hash": ""
   },
   "resources/views/components/order/alerts.blade.php": {
@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "resources/views/shop/studio.blade.php": {
-    "mtime": 1796620973.6215,
-    "seen": 1796622412.7675898,
-    "ast_hash": "68bc31ae26fa1ab784fb9acad4c7c095",
+    "mtime": 1796634578.0253592,
+    "seen": 1796635013.745095,
+    "ast_hash": "bd15501cc21b1cfb896cac121f0676cc",
     "semantic_hash": ""
   },
   "resources/views/shop/track.blade.php": {
