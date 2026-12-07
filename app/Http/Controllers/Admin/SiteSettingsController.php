@@ -49,11 +49,12 @@ class SiteSettingsController extends Controller
             'email' => ['nullable', 'email', 'max:120'],
             'hero_title' => ['nullable', 'string', 'max:80'],
             'hero_text' => ['nullable', 'string', 'max:400'],
+            'photo_cake_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [
             'phone.regex' => 'The phone number may only have digits, spaces and + - ( ).',
         ]);
 
-        $this->settings->put($validated);
+        $this->settings->put([...$validated, 'photo_cake_price' => isset($validated['photo_cake_price']) ? (string) round((float) $validated['photo_cake_price'], 2) : null]);
 
         return back()->with('success', 'Shop details saved.');
     }

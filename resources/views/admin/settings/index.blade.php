@@ -49,6 +49,17 @@
                     <p class="mt-1 text-xs text-text-muted">Leave empty to keep the original text (it always shows the right number of layers).</p>
                 </div>
 
+                <div class="border-t border-line pt-4">
+                    <h3 class="text-sm font-bold">Photo cake</h3>
+                    <p class="mt-0.5 text-xs text-text-secondary">Customers can upload their own picture to print on the cake's top.</p>
+                </div>
+                <div>
+                    <label for="photo_cake_price" class="label">Extra price for a photo cake (৳)</label>
+                    <input id="photo_cake_price" name="photo_cake_price" type="number" min="0" step="0.01" inputmode="decimal"
+                           value="{{ old('photo_cake_price', $settings->photoCakePrice()) }}" class="field max-w-48">
+                    <p class="mt-1 text-xs text-text-muted">Added to the cake's price. 0 = no extra charge.</p>
+                </div>
+
                 <button type="submit" class="btn">Save details</button>
             </form>
         </section>

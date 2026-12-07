@@ -78,10 +78,10 @@
                         @foreach ($order->cakeCustomizations as $c)
                             @php $layers = $c->layer_summary; @endphp
                             <li class="flex gap-3 py-3">
-                                <x-cake.thumb :layers="$layers" class="size-12" />
+                                <x-cake.thumb :layers="$layers" :photo="$c->photo_image" class="size-12" />
                                 <div class="min-w-0 flex-1">
                                     <p class="font-bold">{{ $c->quantity }} &times; {{ $c->cakeSize->label }} cake, {{ count($layers) }} {{ str('layer')->plural(count($layers)) }}</p>
-                                    <p class="mt-0.5 text-ink/90"><span class="font-semibold text-ink">Design:</span> {{ $c->design_name ?? 'Plain' }}</p>
+                                    <p class="mt-0.5 text-ink/90"><span class="font-semibold text-ink">Design:</span> {{ $c->photo_image ? 'Photo cake (your picture on top)' : ($c->design_name ?? 'Plain') }}</p>
                                     <x-cake.layer-list :layers="$layers" class="mt-1" />
                                     @if ($c->message)
                                         <p class="mt-1 text-ink/80"><x-order.message :message="$c->message" :color="$c->message_color" /></p>

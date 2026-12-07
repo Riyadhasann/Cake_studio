@@ -174,7 +174,12 @@
     }
 </style>
 
-<div class="overflow-hidden rounded-lg border border-line shadow-box">
+<div class="relative overflow-hidden rounded-lg border border-line shadow-box">
+    {{-- A photo cake whose picture can't be laid on this cake's top (no cake photo for this layer count): shown beside it --}}
+    <figure x-show="photoTopUrl && !photoOnTop" x-cloak class="absolute top-3 right-3 z-10 m-0 w-[28%] text-center">
+        <img :src="photoTopUrl" alt="Your photo for the cake's top" class="aspect-square w-full rounded-full border-4 border-white object-cover shadow-box">
+        <figcaption class="mt-1 text-[0.65rem] font-semibold text-ink/80">Your photo on top</figcaption>
+    </figure>
     <div class="cake-stage cake-scene" :class="{ 'is-photo': hasPhotoBase }" role="img" :aria-label="previewLabel">
         @if ($variants)
             {{-- Fills shared by every drawing: one image pattern per flavor that has a layer image. --}}

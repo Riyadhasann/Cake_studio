@@ -11,7 +11,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
  * Spec passed to render(): { kg, layers: [{ sponge: Surface, cream: Surface }], design?, message? }, bottom layer first,
  * where Surface = { color, side, scale, top? } (side and top are picture URLs or null, scale is the grain size)
  * and message = { text, color } is piped on the plain cake's top in that icing color (makeWriting()); changing only
- * the message swaps the writing without building the cake again.
+ * the message swaps the writing without building the cake again. photo (a picture URL, or null) makes a photo cake:
+ * the picture is printed on the plain cake's top as a disc (cropped to a circle), in place of the rosettes and writing.
  *
  * With a design ({ image, fit, toppings, topImage, frames? }) the outside is that design's photo instead: the photo is projected back onto a
  * cylinder (its front half as photographed, eased in towards the edges, mirrored round the back) and onto the top, on a pedestal stand like the photos, and
@@ -46,6 +47,7 @@ export const DESIGN_SPIN = 1.6; // turning speed of a design (OrbitControls unit
 export const PLAIN_SPIN = 2; // turning speed of the plain cake (same units; one turn in 30 s)
 export const DESIGN_TURN = 1; // which way a turn of photos goes round: 1 = each next photo shows the side that was on the right, -1 = on the left
 export const TURN_BLEND = 0.35; // how wide (radians, at most) neighbouring photos of a turn cross-fade into each other
+export const PHOTO_TOP = 0.86; // a photo cake's printed picture: its radius as a share of the cake's (a cream border shows round it)
 export const CONTACT_SHADE = 0.45; // how dark the soft shadow is where the cake stands on the plate (0 = none)
 const SEGMENTS = 192;
 const STRIP_RATIO = 6; // wider than this (width / height) is a strip, wrapped once around the cake
@@ -267,7 +269,7 @@ export function createCakeViewer(container) {
         const frames = (design?.frames ?? []).length > 1 ? design.frames : [];
         const urls = design
             ? [...new Set([design.image, design.topImage, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
-            : [...new Set(layers.flatMap((layer) => [layer.sponge?.side, layer.cream?.side]).concat(topCream.top).filter(Boolean))];
+            : [...new Set(layers.flatMap((layer) => [layer.sponge?.side, layer.cream?.side]).concat(topCream.top, spec?.photo).filter(Boolean))];
         const loaded = new Map(await Promise.all(urls.map(async (url) => [url, await loadTexture(url)])));
         if (token !== renderToken) return; // a newer pick arrived while loading
 
@@ -278,7 +280,7 @@ export function createCakeViewer(container) {
         const first = !cake;
         const built = photo
             ? buildDesignCake(photo, design.fit, toppings.filter((t) => loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [])
-            : buildCake(layers, radius, loaded, anisotropy);
+            : buildCake(layers, radius, loaded, anisotropy, loaded.get(spec?.photo) ?? null);
         if (writing) {
             disposeWriting(writing); // its bump picture isn't freed with the cake
             cake?.remove(writing);
@@ -388,8 +390,8 @@ export function createCakeViewer(container) {
     return { render, setView, showFront, dispose };
 }
 
-/** A plain cake from its layers: { group, height, foot } (foot: the bottom of its stand). */
-function buildCake(layers, radius, loaded, anisotropy) {
+/** A plain cake from its layers, or a photo cake with the picture on top: { group, height, foot } (foot: the bottom of its stand). */
+function buildCake(layers, radius, loaded, anisotropy, photo = null) {
     const group = new THREE.Group();
     const circumference = 2 * Math.PI * radius;
     const side = (kind, surface, height, offset = 0) => sideMaterial(kind, surface, loaded.get(surface?.side), height, circumference, anisotropy, offset);
@@ -415,8 +417,12 @@ function buildCake(layers, radius, loaded, anisotropy) {
     add(new THREE.Mesh(rimGeometry(radius, TOP_H, TOP_ROUND, y), side('cream', topCream, TOP_H))).position.y = y;
     add(new THREE.Mesh(topGeometry(radius - TOP_ROUND, radius), topMaterial(topCream, loaded, radius, anisotropy))).position.y = y + TOP_H;
 
-    const creamTone = averageColor(loaded.get(topCream.top) ?? loaded.get(topCream.side), topCream.color || FALLBACK_COLOR.cream);
-    group.add(makeRosettes(radius, y + TOP_H, creamTone));
+    if (photo) {
+        group.add(makePhotoTop(photo, radius, y + TOP_H, anisotropy));
+    } else {
+        const creamTone = averageColor(loaded.get(topCream.top) ?? loaded.get(topCream.side), topCream.color || FALLBACK_COLOR.cream);
+        group.add(makeRosettes(radius, y + TOP_H, creamTone));
+    }
 
     // A few crumbs fallen on the plate, in the bottom sponge's color.
     const bottomSponge = layers[0]?.sponge ?? {};
@@ -965,6 +971,37 @@ function writingCanvases(text, color, aspect) {
     draw(rctx, thick);
 
     return { picture, relief };
+}
+
+/**
+ * A photo cake's picture, printed on the top like an edible print: a disc that follows the top's hills, the picture
+ * cropped to a circle from its middle, its top towards the back as the camera first sees it (like the writing).
+ */
+function makePhotoTop(texture, radius, topY, anisotropy) {
+    const topR = radius - TOP_ROUND;
+    const geometry = new THREE.CircleGeometry(radius * PHOTO_TOP, SEGMENTS);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.rotateY(Math.PI / 5);
+    const position = geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+        position.setY(i, topHeight(position.getX(i), position.getZ(i), topR, radius) + radius * 0.003);
+    }
+    geometry.computeVertexNormals();
+
+    // Like object-fit: cover, so a wide or tall picture isn't squashed into the circle.
+    const aspect = (texture.image?.width || 1) / (texture.image?.height || 1);
+    texture.repeat.set(Math.min(1, 1 / aspect), Math.min(1, aspect));
+    texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2);
+    texture.anisotropy = anisotropy;
+
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        map: texture, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4,
+        emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: GLOW.cream,
+    }));
+    mesh.position.y = topY;
+    mesh.receiveShadow = true;
+
+    return mesh;
 }
 
 /** Frees the writing's sheet, material and both its pictures. */

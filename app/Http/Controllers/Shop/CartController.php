@@ -11,14 +11,17 @@ use App\Models\CreamFlavor;
 use App\Models\Order;
 use App\Models\SpongeFlavor;
 use App\Services\CartService;
+use App\Services\PublicUploads;
+use App\Services\SiteSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class CartController extends Controller
 {
-    public function store(StoreCakeCustomizationRequest $request, CartService $cart): JsonResponse
+    public function store(StoreCakeCustomizationRequest $request, CartService $cart, SiteSettings $settings, PublicUploads $uploads): JsonResponse
     {
         $validated = $request->validated();
         $submitted = array_values($validated['layers']);
@@ -56,12 +59,18 @@ class CartController extends Controller
         $cover = $design?->frames->first()?->image;
         $message = filled($validated['message'] ?? null) ? $validated['message'] : null;
 
+        // A photo cake: the customer's picture is kept (as WebP when it can be) and its price added.
+        $photo = $request->file('photo');
+        $photoPath = ($validated['cake_type'] ?? 'normal') === 'photo' && $photo instanceof UploadedFile ? $uploads->storeAsWebp($photo, 'cake-orders', 90) : null;
+        $unitPrice += $photoPath ? $settings->photoCakePrice() : 0;
+
         $cart->add([
             'size_id' => $size->id,
             'size_label' => $size->label,
             'design_id' => $design?->id,
             'design_name' => $design?->name,
             'design_image' => $cover,
+            'photo_image' => $photoPath,
             'layers' => $layers,
             'message' => $message,
             // Only kept with a message; the shop's first icing color when none was picked.
@@ -125,6 +134,7 @@ class CartController extends Controller
                     // Cart items added before designs existed have none.
                     'cake_design_id' => $item['design_id'] ?? null,
                     'design_name' => $item['design_name'] ?? null,
+                    'photo_image' => $item['photo_image'] ?? null,
                 ]);
 
                 $customization->layers()->createMany(array_map(fn (array $layer) => [

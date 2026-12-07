@@ -60,6 +60,14 @@ class SiteSettings
         return $value !== null && $value !== '';
     }
 
+    /** What a photo cake adds to the price: the admin's amount, else config('studio.photo_cake_price'). */
+    public function photoCakePrice(): float
+    {
+        $value = $this->all()['photo_cake_price'] ?? null;
+
+        return round(max(0, is_numeric($value) ? (float) $value : (float) config('studio.photo_cake_price')), 2);
+    }
+
     /** The URL of an uploaded picture, or null when the bundled default is used (or its file is missing). */
     public function imageUrl(string $key): ?string
     {

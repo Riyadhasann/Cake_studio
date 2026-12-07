@@ -20,6 +20,7 @@ class CakeCustomization extends Model
         'price',
         'cake_design_id', // null for a plain cake
         'design_name',    // kept when the design is deleted later
+        'photo_image',    // a photo cake's picture (path inside public/), null for a normal cake
     ];
 
     protected $casts = [

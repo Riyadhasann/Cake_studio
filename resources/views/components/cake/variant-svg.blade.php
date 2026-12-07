@@ -89,6 +89,36 @@
         <image href="{{ $variant['shading']['url'] }}" x="0" y="0" width="{{ $variant['width'] }}" height="{{ $variant['height'] }}" preserveAspectRatio="none"
                clip-path="url(#cake-slots-{{ $layers }})" style="mix-blend-mode: multiply" pointer-events="none" />
     @endif
+    @if ($variant['base_image'] && ($top = $variant['top_face'] ?? null))
+        @php
+            // A photo cake: the customer's picture printed on the round top, a little inside the rim, minus the slice
+            // the cut took away (the cut's top edge, carried on past the rim). The picture is cropped to a circle,
+            // then flattened to the top's ellipse.
+            $inset = 0.95;
+            [$rx, $ry] = [$top['rx'] * $inset, $top['ry'] * $inset];
+            [$cutLeft, $apex, $cutRight] = $top['cut'];
+            $past = fn (array $p): array => [$apex[0] + ($p[0] - $apex[0]) * 6, $apex[1] + ($p[1] - $apex[1]) * 6];
+            [$farLeft, $farRight] = [$past($cutLeft), $past($cutRight)];
+            $squash = round($ry / $rx, 5);
+            $topId = "cake-top-{$layers}";
+        @endphp
+        <clipPath id="{{ $topId }}-uncut"><polygon points="{{ $points([$farLeft[0], -10], [$farRight[0], -10], $farRight, $apex, $farLeft) }}" /></clipPath>
+        <clipPath id="{{ $topId }}-round"><ellipse cx="{{ $top['cx'] }}" cy="{{ $top['cy'] }}" rx="{{ $rx }}" ry="{{ $ry }}" /></clipPath>
+        <radialGradient id="{{ $topId }}-shade" cx="{{ $top['cx'] }}" cy="{{ $top['cy'] }}" r="{{ $rx }}" gradientUnits="userSpaceOnUse"
+                        gradientTransform="translate(0 {{ $top['cy'] * (1 - $squash) }}) scale(1 {{ $squash }})">
+            <stop offset="0.7" stop-color="#3a2010" stop-opacity="0" />
+            <stop offset="1" stop-color="#3a2010" stop-opacity="0.22" />
+        </radialGradient>
+        <g x-show="photoTopUrl" x-cloak clip-path="url(#{{ $topId }}-uncut)" pointer-events="none">
+            <g clip-path="url(#{{ $topId }}-round)">
+                <image :href="photoTopUrl" x="{{ $top['cx'] - $rx }}" y="{{ $top['cy'] - $rx }}" width="{{ 2 * $rx }}" height="{{ 2 * $rx }}"
+                       preserveAspectRatio="xMidYMid slice" transform="matrix(1 0 0 {{ $squash }} 0 {{ round($top['cy'] * (1 - $squash), 3) }})" />
+                {{-- A soft shade towards the rim, so the print lies on the cake rather than over it --}}
+                <ellipse cx="{{ $top['cx'] }}" cy="{{ $top['cy'] }}" rx="{{ $rx }}" ry="{{ $ry }}" fill="url(#{{ $topId }}-shade)" />
+            </g>
+        </g>
+    @endif
+
     {{-- Outline and decorations last, so the slots never cover them. Sanitized by CakeDrawings. --}}
     <g>{!! $variant['base_svg'] !!}</g>
 </svg>

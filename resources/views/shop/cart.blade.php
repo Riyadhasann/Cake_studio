@@ -60,7 +60,7 @@
                                 $layerCount = count($item['layers']);
                             @endphp
                             <li class="flex gap-3 p-4">
-                                <x-cake.thumb :layers="$item['layers']" :image="$item['design_image'] ?? null" class="size-16" />
+                                <x-cake.thumb :layers="$item['layers']" :image="$item['design_image'] ?? null" :photo="$item['photo_image'] ?? null" class="size-16" />
 
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-4">
@@ -68,7 +68,7 @@
                                             <p class="text-base font-bold leading-snug">{{ $item['size_label'] }} cake</p>
                                             <p class="mt-1 flex flex-wrap gap-1.5">
                                                 <span class="chip">{{ $layerCount }} {{ str('layer')->plural($layerCount) }}</span>
-                                                <span class="chip">{{ $item['design_name'] ?? 'Plain' }}</span>
+                                                <span class="chip">{{ ! empty($item['photo_image']) ? 'Photo cake' : ($item['design_name'] ?? 'Plain') }}</span>
                                                 @if ($qty > 1)
                                                     <span class="chip border-brand/20 bg-brand-soft text-brand-dark">&times; {{ $qty }}</span>
                                                 @endif
@@ -161,7 +161,7 @@
                         @foreach ($items as $item)
                             @php $qty = $item['quantity'] ?? 1; @endphp
                             <div class="flex justify-between gap-4">
-                                <dt class="text-ink/80">{{ $qty }} &times; {{ $item['size_label'] }} cake{{ ! empty($item['design_name']) ? ', '.$item['design_name'] : '' }}</dt>
+                                <dt class="text-ink/80">{{ $qty }} &times; {{ $item['size_label'] }} cake{{ ! empty($item['photo_image']) ? ', photo cake' : (! empty($item['design_name']) ? ', '.$item['design_name'] : '') }}</dt>
                                 <dd class="shrink-0 font-semibold">৳{{ number_format($item['price'] * $qty, 2) }}</dd>
                             </div>
                         @endforeach

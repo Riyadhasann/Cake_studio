@@ -7,13 +7,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Admin uploads on the public disk. Paths are saved as "storage/<folder>/<file>", a path inside public/
+ * Uploads on the public disk: the admin's pictures, and customers' photo cake pictures (cake-orders). Paths are saved as "storage/<folder>/<file>", a path inside public/
  * (through the storage link) that views turn into a URL with asset().
  */
 class PublicUploads
 {
     /** The only folders this app writes to, and so the only ones it ever deletes from. */
-    public const FOLDERS = ['cake-layers', 'cake-photos', 'cake-shading', 'cake-bases', 'cake-textures', 'cake-designs', 'cake-site'];
+    public const FOLDERS = ['cake-layers', 'cake-photos', 'cake-shading', 'cake-bases', 'cake-textures', 'cake-designs', 'cake-site', 'cake-orders'];
 
     /** Larger images are stored as uploaded: decoding them could exhaust PHP's memory (about 4 bytes per pixel). */
     private const MAX_CONVERT_PIXELS = 2048 * 2048;

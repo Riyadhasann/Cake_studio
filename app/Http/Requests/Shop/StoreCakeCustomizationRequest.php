@@ -23,7 +23,10 @@ class StoreCakeCustomizationRequest extends FormRequest
             'message_color' => ['nullable', 'string', Rule::in(array_values(config('studio.message_colors')))],
             'quantity' => ['required', 'integer', 'min:1', 'max:20'],
             // A finished design for the outside of the cake, or none for a plain cake.
-            'cake_design_id' => ['nullable', 'integer', Rule::exists('cake_designs', 'id')->where('is_active', true)],
+            'cake_design_id' => ['nullable', 'integer', Rule::exists('cake_designs', 'id')->where('is_active', true), 'prohibited_if:cake_type,photo'],
+            // A normal cake, or a photo cake: the customer's own picture printed on the top (then no design).
+            'cake_type' => ['nullable', Rule::in(['normal', 'photo'])],
+            'photo' => ['required_if:cake_type,photo', 'prohibited_unless:cake_type,photo', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.config('studio.photo_max_kb')],
 
             // The layer count IS the size of this array: one of the offered layer counts (2 to 4, plus any the admin added).
             'layers' => ['required', 'array', 'min:'.CakeVariant::MIN_LAYERS, 'max:'.max(CakeVariant::offeredLayerCounts())],
@@ -51,6 +54,13 @@ class StoreCakeCustomizationRequest extends FormRequest
             'layers.*.cream_flavor_id.exists' => 'One of the chosen cream flavors is not available.',
             'cake_design_id.exists' => 'The chosen cake design is not available.',
             'message_color.in' => 'Please pick one of the icing colors for the message.',
+            'cake_design_id.prohibited_if' => 'A photo cake has your photo on top, so it can\'t have a design too.',
+            'photo.required_if' => 'Please upload the photo for your photo cake.',
+            'photo.prohibited_unless' => 'A photo can only be added to a photo cake.',
+            'photo.image' => 'The photo must be a picture (JPG, PNG or WebP).',
+            'photo.mimes' => 'The photo must be a JPG, PNG or WebP picture.',
+            'photo.max' => 'The photo can be at most '.round(config('studio.photo_max_kb') / 1024).' MB.',
+            'photo.uploaded' => 'The photo could not be uploaded. It can be at most '.round(config('studio.photo_max_kb') / 1024).' MB.',
         ];
     }
 

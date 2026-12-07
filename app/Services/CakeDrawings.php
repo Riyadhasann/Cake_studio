@@ -8,12 +8,14 @@ use App\Models\CreamFlavor;
 use App\Models\FlavorVariantImage;
 use App\Models\SpongeFlavor;
 use App\Services\Images\SvgSanitizer;
+use App\Services\Images\TopFaceFinder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /** The cake drawings (variants) as plain arrays for the pages that draw them. */
 class CakeDrawings
 {
-    public function __construct(private SvgSanitizer $sanitizer, private PublicUploads $uploads) {}
+    public function __construct(private SvgSanitizer $sanitizer, private PublicUploads $uploads, private TopFaceFinder $tops) {}
 
     /**
      * The drawing for each layer count that has a published, complete one, keyed by layer count,
@@ -22,7 +24,7 @@ class CakeDrawings
      *
      * @param  Collection<int, SpongeFlavor>  $sponges
      * @param  Collection<int, CreamFlavor>  $creams
-     * @return array<int, array{width: int, height: int, base_svg: string, base_image: array{url: string, width: int, height: int}|null, slots: array<int, array{layer_no: int, type: string, path: string, band: list<array{0: float, 1: float}>|null}>, shading: array{url: string, width: int, height: int}|null, photos: array<string, array{id: int, url: string, width: int, height: int}>}>
+     * @return array<int, array{width: int, height: int, base_svg: string, base_image: array{url: string, width: int, height: int}|null, top_face: array{cx: float, cy: float, rx: float, ry: float, cut: list<array{0: float|int, 1: float|int}>}|null, slots: array<int, array{layer_no: int, type: string, path: string, band: list<array{0: float, 1: float}>|null}>, shading: array{url: string, width: int, height: int}|null, photos: array<string, array{id: int, url: string, width: int, height: int}>}>
      */
     public function published(Collection $sponges, Collection $creams): array
     {
@@ -41,7 +43,7 @@ class CakeDrawings
             ->all();
     }
 
-    /** @return array{width: int, height: int, base_svg: string, base_image: array{url: string, width: int, height: int}|null, slots: array<int, array{layer_no: int, type: string, path: string, band: list<array{0: float, 1: float}>|null}>} */
+    /** @return array{width: int, height: int, base_svg: string, base_image: array{url: string, width: int, height: int}|null, top_face: array{cx: float, cy: float, rx: float, ry: float, cut: list<array{0: float|int, 1: float|int}>}|null, slots: array<int, array{layer_no: int, type: string, path: string, band: list<array{0: float, 1: float}>|null}>} */
     public function drawing(CakeVariant $variant): array
     {
         return [
@@ -51,6 +53,8 @@ class CakeDrawings
             'base_svg' => $this->sanitizer->sanitize((string) $variant->base_svg),
             // The cake photo the slots are drawn on, or null for a drawing on its own.
             'base_image' => $this->image($variant->base_image),
+            // Where the cake photo's round top is, so a photo cake's picture can be printed on it.
+            'top_face' => $this->topFace($variant),
             // Bottom layer first and each sponge before its cream, so a cream's shadow falls on its sponge.
             'slots' => $variant->slots
                 ->sortBy([
@@ -73,6 +77,30 @@ class CakeDrawings
         $size = $this->uploads->size($path);
 
         return $path && $size ? ['url' => asset($path), 'width' => $size[0], 'height' => $size[1]] : null;
+    }
+
+    /**
+     * The round top of the variant's cake photo (an ellipse in the photo's pixels) and the cut's top edge, which
+     * took a slice out of it, or null without a cake photo or when its top can't be read. Measured once per photo
+     * and cut: uploads get new file names, so a cached answer never goes stale.
+     *
+     * @return array{cx: float, cy: float, rx: float, ry: float, cut: list<array{0: float|int, 1: float|int}>}|null
+     */
+    public function topFace(CakeVariant $variant): ?array
+    {
+        $cut = $variant->cut_face;
+        $file = $this->uploads->file($variant->base_image);
+
+        if (! $cut || ! $file || count($cut['top']) !== 3) {
+            return null;
+        }
+
+        $ellipse = Cache::rememberForever(
+            'cake-top-face:'.md5($variant->base_image.json_encode($cut['top'])),
+            fn () => $this->tops->find($file, $cut) ?? false,
+        );
+
+        return is_array($ellipse) ? [...$ellipse, 'cut' => $cut['top']] : null;
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\CakeCustomizationLayer;
 use App\Models\Order;
+use App\Services\PublicUploads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,8 +60,11 @@ class OrderController extends Controller
         return back()->with('success', "Order #{$order->id} cancelled. The customer will see your reason.");
     }
 
-    public function destroy(Order $order): RedirectResponse
+    public function destroy(Order $order, PublicUploads $uploads): RedirectResponse
     {
+        // Photo cakes' pictures go with the order, once it is gone.
+        $photos = $order->cakeCustomizations()->whereNotNull('photo_image')->pluck('photo_image');
+
         DB::transaction(function () use ($order) {
             $customizationIds = $order->cakeCustomizations()->pluck('id');
 
@@ -68,6 +72,8 @@ class OrderController extends Controller
             $order->cakeCustomizations()->delete();
             $order->delete();
         });
+
+        $photos->each(fn (string $path) => $uploads->delete($path));
 
         return back()->with('success', "Order #{$order->id} was deleted.");
     }

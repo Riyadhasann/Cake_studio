@@ -13,6 +13,9 @@
             variantLayers: @js(array_keys($variants)),
             variantBases: @js(collect($variants)->map(fn ($variant) => $variant['base_image']['url'] ?? null)->filter()),
             variantPhotos: @js(collect($variants)->map(fn ($variant) => collect($variant['photos'])->map(fn ($photo) => ['id' => $photo['id'], 'url' => $photo['url']]))),
+            variantTops: @js(collect($variants)->filter(fn ($variant) => $variant['base_image'] && $variant['top_face'])->keys()->values()),
+            photoPrice: @js($site->photoCakePrice()),
+            photoMaxKb: @js((int) config('studio.photo_max_kb')),
             defaultSpongeId: @js($defaultSpongeId),
             defaultCreamId: @js($defaultCreamId),
             layerOptions: @js($layerOptions),
@@ -129,10 +132,13 @@
                     {{-- The picked design --}}
                     <div class="mt-4 flex items-center gap-3 border-y border-line py-2.5 text-sm">
                         <span class="w-16 shrink-0 text-xs font-semibold text-brown">Design</span>
+                        <template x-if="photoTopUrl">
+                            <img :src="photoTopUrl" alt="" class="size-8 rounded-full border border-line object-cover">
+                        </template>
                         <template x-if="selectedDesign">
                             <img :src="selectedDesign.frames[0]" alt="" class="cake-scene size-8 rounded-md border border-line object-contain px-1 pt-0.5 pb-1">
                         </template>
-                        <span class="font-medium" x-text="selectedDesign?.name ?? 'Plain'"></span>
+                        <span class="font-medium" x-text="cakeType === 'photo' ? (photoFile ? 'Photo cake' : 'Photo cake (add your photo)') : (selectedDesign?.name ?? 'Plain')"></span>
                     </div>
 
                     {{-- Listed top to bottom, like the cake in the picture --}}
@@ -283,14 +289,59 @@
                             <div>
                                 <div class="flex items-center gap-2.5">
                                     <span class="step-dot grid size-5 shrink-0 place-items-center rounded-full bg-cocoa text-[0.65rem] font-bold text-white" aria-hidden="true">3</span>
-                                    <h2 id="design-heading" class="text-base font-bold leading-none">Pick a design</h2>
+                                    <h2 id="cake-type-heading" class="text-base font-bold leading-none">Select cake type</h2>
                                 </div>
-                                <p class="mt-1.5 text-sm text-ink/70">The finished look outside. You still choose the layers inside.</p>
+                                <p class="mt-1.5 text-sm text-ink/70">A finished design outside, or your own photo printed on the top. You still choose the layers inside.</p>
                             </div>
-                            <span class="chip shrink-0" x-text="selectedDesign?.name ?? 'Plain'"></span>
+                            <span class="chip shrink-0" x-text="cakeType === 'photo' ? 'Photo cake' : (selectedDesign?.name ?? 'Plain')"></span>
                         </div>
 
-                        <div class="relative mt-4" x-data="{ atStart: true, atEnd: false, update() { const el = this.$refs.track; this.atStart = el.scrollLeft < 4; this.atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4; }, slide(dir) { this.$refs.track.scrollBy({ left: dir * this.$refs.track.clientWidth * 0.8, behavior: 'smooth' }); } }" x-init="$nextTick(() => update())">
+                        {{-- Normal cake (plain or a design) or photo cake --}}
+                        <div class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-4" role="radiogroup" aria-labelledby="cake-type-heading">
+                            <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                                <input type="radio" name="cake_type" value="normal" x-model="cakeType" class="size-4 accent-brand">
+                                Normal cake
+                            </label>
+                            <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                                <input type="radio" name="cake_type" value="photo" x-model="cakeType" class="size-4 accent-brand">
+                                Photo cake
+                                <span x-show="photoPrice > 0" class="text-xs font-normal text-ink/65" x-text="'+৳' + Number(photoPrice).toLocaleString('en-US')"></span>
+                            </label>
+                        </div>
+
+                        {{-- Photo cake: the customer's picture, shown on the cake's top in the preview as soon as it is picked --}}
+                        <div x-show="cakeType === 'photo'" x-cloak x-data="{ open: true }" class="inset-box mt-4"
+                             @dragover.prevent @drop.prevent="pickPhoto($event.dataTransfer.files[0])">
+                            <button type="button" @click="open = !open" :aria-expanded="open" aria-controls="photo-upload"
+                                    class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-brand">
+                                <span>Upload your photo (max <span x-text="Math.round(photoMaxKb / 1024)"></span> MB)</span>
+                                <svg class="size-4 shrink-0 transition" :class="open || 'rotate-180'" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.2 12.8a1 1 0 0 0 1.4 0L10 8.4l4.4 4.4a1 1 0 0 0 1.4-1.4l-5.1-5.1a1 1 0 0 0-1.4 0l-5.1 5.1a1 1 0 0 0 0 1.4Z" clip-rule="evenodd"/></svg>
+                            </button>
+                            <div x-show="open" id="photo-upload" class="px-4 pb-4">
+                                <input type="file" x-ref="photoInput" id="cake-photo" accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1"
+                                       @change="pickPhoto($event.target.files[0]); $event.target.value = ''">
+
+                                <button type="button" x-show="!photoFile" @click="$refs.photoInput.click()" class="btn-outline">Upload your photo</button>
+
+                                <div x-show="photoFile" x-cloak class="flex items-center gap-3">
+                                    <img :src="photoUrl ?? ''" alt="Your photo" class="size-16 shrink-0 rounded-full border-2 border-white object-cover shadow-box">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-semibold" x-text="photoFile?.name ?? ''"></p>
+                                        <p class="text-xs text-ink/65" x-text="!photoFile ? '' : photoFile.size < 1048576 ? Math.max(1, Math.round(photoFile.size / 1024)) + ' KB' : (photoFile.size / 1048576).toFixed(1) + ' MB'"></p>
+                                        <div class="mt-1.5 flex gap-2">
+                                            <button type="button" @click="$refs.photoInput.click()" class="btn-outline btn-sm">Change</button>
+                                            <button type="button" @click="removePhoto()" class="btn-outline btn-sm">Remove</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <p x-show="photoError" x-text="photoError" x-cloak role="alert" class="mt-3 text-sm font-medium text-clay"></p>
+                                <p class="mt-3 text-xs text-ink/65">JPG, PNG or WebP. It is printed as a circle on the cake's top, so keep faces and words near the middle. You can also drop a picture here.</p>
+                            </div>
+                        </div>
+
+                        <p id="design-heading" x-show="cakeType === 'normal'" class="mt-4 text-xs font-bold text-brown">Pick a design</p>
+                        <div x-show="cakeType === 'normal'" class="relative mt-2" x-data="{ atStart: true, atEnd: false, update() { const el = this.$refs.track; this.atStart = el.scrollLeft < 4; this.atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4; }, slide(dir) { this.$refs.track.scrollBy({ left: dir * this.$refs.track.clientWidth * 0.8, behavior: 'smooth' }); } }" x-init="$nextTick(() => update())">
                             <div x-ref="track" @scroll.debounce.50ms="update()" class="slider flex gap-3 overflow-x-auto pb-1" role="group" aria-labelledby="design-heading">
                                 {{-- No design: the plain layered cake --}}
                                 <button type="button" @click="selectDesign(null)" :aria-pressed="designId === null" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
@@ -357,6 +408,7 @@
                                 </template>
                             </div>
                             <p x-show="message.trim() && selectedDesign" x-cloak class="mt-2 text-xs text-ink/65">The writing is shown on the plain cake's 3D view; with a design the baker adds it by hand.</p>
+                            <p x-show="message.trim() && cakeType === 'photo'" x-cloak class="mt-2 text-xs text-ink/65">On a photo cake the baker pipes the message around your photo.</p>
                         </div>
                     </section>
 
@@ -421,7 +473,11 @@
 
                 <div class="inset-box mt-4 p-4 text-left text-sm">
                     <p class="font-bold" x-text="quantity + ' × ' + selectedSize?.label + ', ' + layerCount + ' layers'"></p>
-                    <p class="mt-1 font-medium text-ink" x-text="'Design: ' + (selectedDesign?.name ?? 'Plain')"></p>
+                    <p x-show="cakeType !== 'photo'" class="mt-1 font-medium text-ink" x-text="'Design: ' + (selectedDesign?.name ?? 'Plain')"></p>
+                    <div x-show="cakeType === 'photo'" class="mt-2 flex items-center gap-2 font-medium text-ink">
+                        <img :src="photoUrl ?? ''" alt="" class="size-10 rounded-full border border-line object-cover">
+                        Photo cake, your picture on top
+                    </div>
                     <ol class="mt-2 space-y-1 text-ink/90">
                         <template x-for="(layer, index) in layers" :key="index">
                             <li>
@@ -485,6 +541,7 @@
                 variantLayers: config.variantLayers ?? [], // layer counts with a published SVG drawing
                 variantPhotos: config.variantPhotos ?? {}, // {layers: {"sponge-3-1": {id, url}}}: a flavor's photo for one slot
                 variantBases: config.variantBases ?? {}, // {layers: url}: the cake photo a drawing is drawn on
+                variantTops: config.variantTops ?? [], // layer counts whose cake photo has a measured top, where a photo cake's picture goes
                 broken: [], // image URLs that failed to load, so we fall back to the drawing
 
                 minLayers: minLayers,
@@ -494,6 +551,14 @@
 
                 sizeId: config.sizes[0]?.id ?? null,
                 layers: Array.from({ length: minLayers }, makeLayer), // bottom layer first
+                cakeType: 'normal', // 'normal' (plain or a design) or 'photo' (the customer's picture printed on the top)
+                photoFile: null, // the picture picked for a photo cake (a File), sent with the cake
+                photoUrl: null, // a local URL of it, for the previews
+                photoError: '',
+                photoPrice: Number(config.photoPrice) || 0,
+                photoMaxKb: config.photoMaxKb ?? 4096,
+                normalDesignId: null, // the design picked before switching to a photo cake, given back when switching back
+
                 message: '',
                 messageColors: config.messageColors ?? [], // [{name, hex}], the shop's icing colors
                 messageColor: config.messageColors?.[0]?.hex ?? '#4a2a1a',
@@ -529,7 +594,8 @@
                     return (this.selectedDesign?.frames.length ?? 0) > 1;
                 },
                 get unitPrice() {
-                    const base = (parseFloat(this.selectedSize?.price) || 0) + (parseFloat(this.selectedDesign?.extra_price) || 0);
+                    const base = (parseFloat(this.selectedSize?.price) || 0) + (parseFloat(this.selectedDesign?.extra_price) || 0)
+                        + (this.cakeType === 'photo' ? this.photoPrice : 0);
                     return this.layers.reduce((sum, layer) =>
                         sum
                         + (parseFloat(this.flavor(this.sponges, layer.sponge_id)?.extra_price) || 0)
@@ -543,6 +609,14 @@
                 // That drawing is on a cake photo, which is then the whole cake (no drawn plate or frosting).
                 get hasPhotoBase() {
                     return this.hasVariant && Boolean(this.variantBases[this.layerCount]);
+                },
+                // A photo cake's picture, once one is picked: drawn on the cake's top in every view.
+                get photoTopUrl() {
+                    return this.cakeType === 'photo' ? this.photoUrl : null;
+                },
+                // The 2D cake photo for this layer count has a measured top, so the picture is laid on it there.
+                get photoOnTop() {
+                    return this.hasPhotoBase && this.variantTops.includes(this.layerCount);
                 },
                 get totalPrice() {
                     return this.unitPrice * this.quantity;
@@ -559,7 +633,9 @@
                     return {
                         kg: Number(this.selectedSize?.weight_kg) || 2,
                         // The message piped on the plain cake's top, in the picked icing color.
-                        message: this.message.trim() ? { text: this.message.trim(), color: this.messageColor } : null,
+                        // A photo cake has the customer's picture on top instead (the baker pipes any message round it).
+                        message: this.message.trim() && !this.photoTopUrl ? { text: this.message.trim(), color: this.messageColor } : null,
+                        photo: this.photoTopUrl,
                         layers: this.layers.map(layer => ({ sponge: surface(this.sponges, layer.sponge_id), cream: surface(this.creams, layer.cream_id) })),
                         // A picked design is drawn instead of the layers' outside: its cover photo, where the cake sits in it, its toppings,
                         // and its turn of photos (each side then wears the photo taken of it).
@@ -573,7 +649,7 @@
                 get previewLabel() {
                     const parts = this.layers.map((layer, i) =>
                         `layer ${i + 1}: ${this.flavorName(this.sponges, layer.sponge_id)} sponge with ${this.flavorName(this.creams, layer.cream_id)}`);
-                    const design = this.selectedDesign ? `, ${this.selectedDesign.name} design` : '';
+                    const design = this.photoTopUrl ? ', photo cake with your picture on top' : this.selectedDesign ? `, ${this.selectedDesign.name} design` : '';
                     return `${this.layerCount}-layer cake${design}, from the bottom. ${parts.join('; ')}`;
                 },
                 // Only the active layers exist in the array, so only they are ever sent.
@@ -749,6 +825,55 @@
                     event.target.releasePointerCapture?.(event.pointerId);
                 },
 
+                // Normal cake or photo cake. A photo cake has no design; the design picked before comes back with a normal cake.
+                setCakeType(type) {
+                    if (type === 'photo') {
+                        this.normalDesignId = this.designId ?? this.normalDesignId;
+                        this.selectDesign(null);
+                        this.showPhoto();
+                    } else {
+                        this.photoError = '';
+                        if (this.normalDesignId !== null) this.selectDesign(this.normalDesignId);
+                        this.normalDesignId = null;
+                    }
+                },
+                // Checks a picked (or dropped) picture and shows it on the cake straight away; it is uploaded with the cake.
+                pickPhoto(file) {
+                    this.photoError = '';
+                    if (!file) return;
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                        this.photoError = 'Please pick a JPG, PNG or WebP picture.';
+                        return;
+                    }
+                    if (file.size > this.photoMaxKb * 1024) {
+                        this.photoError = `This picture is ${(file.size / 1048576).toFixed(1)} MB. Please pick one of at most ${Math.round(this.photoMaxKb / 1024)} MB.`;
+                        return;
+                    }
+                    const url = URL.createObjectURL(file);
+                    const check = new Image();
+                    check.onload = () => {
+                        if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
+                        this.photoFile = file;
+                        this.photoUrl = url;
+                        this.showPhoto();
+                    };
+                    check.onerror = () => {
+                        URL.revokeObjectURL(url);
+                        this.photoError = 'This picture could not be opened. Please try another one.';
+                    };
+                    check.src = url;
+                },
+                removePhoto() {
+                    if (this.photoUrl) URL.revokeObjectURL(this.photoUrl);
+                    this.photoFile = null;
+                    this.photoUrl = null;
+                    this.photoError = '';
+                },
+                // Where the 2D cake photo can't wear the picture (no measured top for this layer count), the 3D cake does.
+                showPhoto() {
+                    if (this.photoTopUrl && !this.photoOnTop && this.view !== '3d' && this.can3d) this.show3d();
+                },
+
                 show2d() {
                     this.view = '2d';
                     rememberView('2d');
@@ -798,6 +923,9 @@
                     // Open the 3D cake again for customers who picked it last time.
                     this.can3d = window.canDraw3d();
                     if (this.can3d && rememberedView() === '3d') this.show3d();
+
+                    this.$watch('cakeType', (type) => this.setCakeType(type));
+                    this.$watch('layerCount', () => this.showPhoto());
 
                     // A design picked on the home page (?design=ID) starts selected.
                     if (this.designs.some(d => d.id === config.initialDesignId)) this.selectDesign(config.initialDesignId);
@@ -849,6 +977,11 @@
                         this.errorMessage = 'Please choose a size and a sponge and cream for every layer.';
                         return;
                     }
+                    if (this.cakeType === 'photo' && !this.photoFile) {
+                        this.errorMessage = 'Please upload your photo for the photo cake.';
+                        document.getElementById('step-design')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        return;
+                    }
                     this.lastFocus = document.activeElement;
                     this.showModal = true;
                     this.$nextTick(() => this.$refs.confirmButton.focus());
@@ -859,22 +992,35 @@
                     this.errorMessage = '';
 
                     try {
+                        // Sent as a form, so a photo cake's picture can go with it.
+                        const body = new FormData();
+                        body.append('cake_size_id', this.sizeId);
+                        body.append('cake_type', this.cakeType);
+                        if (this.designId !== null && this.cakeType !== 'photo') body.append('cake_design_id', this.designId);
+                        this.payloadLayers.forEach((layer, i) => {
+                            body.append(`layers[${i}][sponge_flavor_id]`, layer.sponge_flavor_id);
+                            body.append(`layers[${i}][cream_flavor_id]`, layer.cream_flavor_id);
+                        });
+                        body.append('message', this.message);
+                        body.append('message_color', this.messageColor);
+                        body.append('quantity', this.quantity);
+                        if (this.cakeType === 'photo' && this.photoFile) body.append('photo', this.photoFile);
+
                         const response = await fetch(this.addUrl, {
                             method: 'POST',
                             headers: {
-                                'Content-Type': 'application/json',
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                             },
-                            body: JSON.stringify({
-                                cake_size_id: this.sizeId,
-                                cake_design_id: this.designId,
-                                layers: this.payloadLayers,
-                                message: this.message,
-                                message_color: this.messageColor,
-                                quantity: this.quantity,
-                            }),
+                            body,
                         });
+
+                        if (response.status === 413) {
+                            this.showModal = false;
+                            this.isSaving = false;
+                            this.errorMessage = 'The photo is too big to upload. Please pick a smaller one.';
+                            return;
+                        }
 
                         if (!response.ok) {
                             const data = await response.json().catch(() => ({}));

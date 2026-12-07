@@ -54,7 +54,16 @@
                                             <li>
                                                 <span class="font-medium">{{ $c->quantity }} &times;</span>
                                                 {{ $c->cakeSize->label }} cake, {{ count($c->layer_summary) }} {{ count($c->layer_summary) === 1 ? 'layer' : 'layers' }}
-                                                <span class="mt-1 block text-ink/90"><span class="font-medium text-ink">Design:</span> {{ $c->design_name ?? 'Plain' }}</span>
+                                                <span class="mt-1 block text-ink/90"><span class="font-medium text-ink">Design:</span> {{ $c->photo_image ? 'Photo cake' : ($c->design_name ?? 'Plain') }}</span>
+                                                @if ($c->photo_image)
+                                                    {{-- The customer's picture to print on the top, full size --}}
+                                                    <span class="mt-1.5 flex items-center gap-2">
+                                                        <a href="{{ asset($c->photo_image) }}" target="_blank" rel="noopener" class="shrink-0">
+                                                            <img src="{{ asset($c->photo_image) }}" alt="Photo for order #{{ $order->id }}" class="size-14 rounded-md border border-line object-cover" loading="lazy">
+                                                        </a>
+                                                        <a href="{{ asset($c->photo_image) }}" download="order-{{ $order->id }}-photo.{{ pathinfo($c->photo_image, PATHINFO_EXTENSION) }}" class="btn-outline btn-sm">Download photo</a>
+                                                    </span>
+                                                @endif
                                                 <x-cake.layer-list :layers="$c->layer_summary" class="mt-1" />
                                                 @if ($c->message)
                                                     <br><x-order.message :message="$c->message" :color="$c->message_color" class="text-ink/80" />

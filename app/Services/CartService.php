@@ -18,8 +18,15 @@ class CartService
         session([$this->sessionKey => $items]);
     }
 
+    /** Removes one cake. A photo cake's picture goes with it: nothing else uses it until the order is placed. */
     public function remove(string $id): void
     {
+        $removed = collect($this->items())->firstWhere('id', $id);
+
+        if (! empty($removed['photo_image'])) {
+            app(PublicUploads::class)->delete($removed['photo_image']);
+        }
+
         $items = array_values(array_filter(
             $this->items(),
             fn (array $item) => ($item['id'] ?? null) !== $id
