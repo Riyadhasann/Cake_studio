@@ -24,9 +24,9 @@
     "semantic_hash": "9da65916eac719381c3ab04cb3a6320c"
   },
   "app/Http/Controllers/Admin/CakeVisualController.php": {
-    "mtime": 1793100085.6148338,
-    "seen": 1793101351.6591308,
-    "ast_hash": "d62a7b82d68193f13513c1a312ad2121",
+    "mtime": 1796704163.0354846,
+    "seen": 1796707062.230862,
+    "ast_hash": "c1ae15c8ff2ef2d57a251c239824a09f",
     "semantic_hash": ""
   },
   "app/Http/Controllers/Admin/OrderController.php": {
@@ -648,10 +648,10 @@
     "semantic_hash": "a0e4f4144c0542586663c86e190fc9a6"
   },
   "routes/console.php": {
-    "mtime": 1789964338.0,
-    "seen": 1791956208.171692,
-    "ast_hash": "3c6ce2e6d16444282b24a9aa63885563",
-    "semantic_hash": "3c6ce2e6d16444282b24a9aa63885563"
+    "mtime": 1796704239.6069357,
+    "seen": 1796707062.231702,
+    "ast_hash": "6f529ff2e7ef592af15ef65da2fe7a6b",
+    "semantic_hash": ""
   },
   "routes/settings.php": {
     "mtime": 1790765802.0606909,
@@ -924,9 +924,9 @@
     "semantic_hash": ""
   },
   "app/Services/PublicUploads.php": {
-    "mtime": 1796620607.8469138,
-    "seen": 1796622412.7670763,
-    "ast_hash": "57544c32a617d3f4f99d4526e7c4279c",
+    "mtime": 1796704162.5784185,
+    "seen": 1796707062.2311,
+    "ast_hash": "67d338d7e504ad67a6dbeca3deafab60",
     "semantic_hash": ""
   },
   "database/migrations/2026_10_14_140000_add_photos_and_shading_to_cake_variants.php": {
@@ -1092,9 +1092,9 @@
     "semantic_hash": ""
   },
   "resources/js/cake-3d/viewer.js": {
-    "mtime": 1796634487.4223611,
-    "seen": 1796635013.7448118,
-    "ast_hash": "48eead93c1e8e4d80123fba82840fe9a",
+    "mtime": 1796704218.2843652,
+    "seen": 1796707062.231351,
+    "ast_hash": "43eb8faf94c77dc220f2ca61722e9b1e",
     "semantic_hash": ""
   },
   "resources/views/admin/designs/index.blade.php": {
@@ -1488,9 +1488,9 @@
     "semantic_hash": ""
   },
   "tests/Feature/Flavors/SvgLayerImageTest.php": {
-    "mtime": 1791979798.145679,
-    "seen": 1793245510.830401,
-    "ast_hash": "4553a08bb6d61b3cb462b5233e093e1b",
+    "mtime": 1796704163.266813,
+    "seen": 1796707062.2317822,
+    "ast_hash": "0f0ea7ca16debd5afb20359949b2a015",
     "semantic_hash": ""
   },
   "tests/Feature/Shop/CakeStudioVariantPreviewTest.php": {
@@ -1545,6 +1545,12 @@
     "mtime": 1796620594.7746253,
     "seen": 1796622412.7676969,
     "ast_hash": "8a108e0da08ae7afc52cb7be7e016854",
+    "semantic_hash": ""
+  },
+  "tests/Feature/Flavors/WebpLayerImagesTest.php": {
+    "mtime": 1796704177.2494712,
+    "seen": 1796707062.2317853,
+    "ast_hash": "2e9c5a81402332716a72cff02a1b2438",
     "semantic_hash": ""
   }
 }
