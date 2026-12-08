@@ -6,7 +6,8 @@
 @props(['layers', 'variant'])
 
 @php
-    $call = fn (array $slot): string => (int) $slot['layer_no'].", '".e($slot['type'])."'"; // e.g. 1, 'sponge'
+    // e.g. 1, 'sponge', 3: the slot, and the layer count of this drawing (every count's drawing stays on the page)
+    $call = fn (array $slot): string => (int) $slot['layer_no'].", '".e($slot['type'])."', ".(int) $layers;
     $band = fn (int $layerNo, string $type): ?array => collect($variant['slots'])->first(fn ($s) => $s['layer_no'] === $layerNo && $s['type'] === $type)['band'] ?? null;
     $points = fn (array ...$p) => implode(' ', array_map(fn ($q) => $q[0].','.$q[1], $p));
     // A cake photo whose layers were fitted into its cut: every slot is a band across the cut.
@@ -35,8 +36,8 @@
             $topDown = collect($variant['slots'])->sortBy([['layer_no', 'desc'], fn ($a, $b) => ($a['type'] === 'cream' ? 0 : 1) <=> ($b['type'] === 'cream' ? 0 : 1)])->values();
             // The slot just above each one: a sponge's own cream, a cream's next sponge up; the top cream has none.
             $above = fn (array $slot): string => match (true) {
-                $slot['type'] === 'sponge' => $slot['layer_no'].", 'cream'",
-                $slot['layer_no'] < $layers => ($slot['layer_no'] + 1).", 'sponge'",
+                $slot['type'] === 'sponge' => $slot['layer_no'].", 'cream', ".$layers,
+                $slot['layer_no'] < $layers => ($slot['layer_no'] + 1).", 'sponge', ".$layers,
                 default => $call($slot),
             };
         @endphp
@@ -49,6 +50,8 @@
         @endforeach
 
         @foreach ($topDown as $slot)
+            {{-- A new pick for this slot fades in over the old one instead of snapping (arrive()) --}}
+            <g x-effect="arrive($el, slotLook({!! $call($slot) !!}))">
             {{-- Without a strip image: the slot's photo, cropped image or color, in its band --}}
             <path d="{{ $slot['path'] }}" class="cake-slot cake-slot-{{ $slot['type'] }}" :fill="slotFill({!! $call($slot) !!})" x-show="!slotStrip({!! $call($slot) !!})" />
             @if ($slot['type'] === 'sponge')
@@ -65,9 +68,11 @@
                     </g>
                 @endforeach
             </g>
+            </g>
         @endforeach
     @else
         @foreach ($variant['slots'] as $slot)
+            <g x-effect="arrive($el, slotLook({!! $call($slot) !!}))">
             <path d="{{ $slot['path'] }}" class="cake-slot cake-slot-{{ $slot['type'] }}" :fill="slotFill({!! $call($slot) !!})" />
             @if ($slot['type'] === 'sponge')
                 <path d="{{ $slot['path'] }}" fill="url(#cake-crumbs)" pointer-events="none" x-show="!slotHasArt({!! $call($slot) !!})" />
@@ -76,6 +81,7 @@
             @unless ($variant['shading'] || $variant['base_image'])
                 <path d="{{ $slot['path'] }}" fill="url(#cake-shade-{{ $slot['type'] }})" pointer-events="none" />
             @endunless
+            </g>
         @endforeach
     @endif
 

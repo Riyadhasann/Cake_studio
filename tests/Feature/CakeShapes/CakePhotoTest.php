@@ -216,8 +216,8 @@ test('customers see the photo with the default sponge and cream in every layer',
         ->assertViewHas('defaultCreamId', $butter->id)
         ->assertSee('<image href="'.$url.'"', false)
         ->assertSee('cake-photo', false)
-        ->assertSee("slotFill(1, 'sponge')", false)
-        ->assertSee("slotFill(2, 'cream')", false);
+        ->assertSee("slotFill(1, 'sponge', 2)", false)
+        ->assertSee("slotFill(2, 'cream', 2)", false);
 });
 
 /**
@@ -296,7 +296,7 @@ test('the design page maps a strip layer image onto the bands of the photo', fun
         // Clipped only by the outline of the cut, so the art keeps its own edges
         ->assertSee('clip-path="url(#cake-cut-2-0)"', false)
         // Drawn from the top of the cake down, so each layer's top edge lies over the layer above
-        ->assertSeeInOrder(["armTransform(2, 'cream', 0,", "armTransform(2, 'sponge', 0,", "armTransform(1, 'cream', 0,", "armTransform(1, 'sponge', 0,"], false);
+        ->assertSeeInOrder(["armTransform(2, 'cream', 2, 0,", "armTransform(2, 'sponge', 2, 0,", "armTransform(1, 'cream', 2, 0,", "armTransform(1, 'sponge', 2, 0,"], false);
 });
 
 /**

@@ -271,6 +271,30 @@ export function createCakeViewer(container) {
     let writing = null; // the message on the plain cake's top
     let topOf = null; // { radius, y } of the plain cake's top, where the writing goes
     let writeTimer = null;
+    let stopWarming = null;
+
+    // A new cake (or new writing) arrives smoothly: a still of the cake on show is laid over the stage and fades
+    // out while the new one is already drawn beneath it. The still is taken right after drawing, while the
+    // canvas still holds that frame.
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    let still = null;
+    function crossfade(ms = 450) {
+        const canvas = renderer.domElement;
+        if (reduceMotion || !cake || !canvas.width || !canvas.height) return;
+        standOnTable();
+        renderer.render(scene, camera);
+        const shot = document.createElement('canvas');
+        shot.width = canvas.width;
+        shot.height = canvas.height;
+        shot.getContext('2d').drawImage(canvas, 0, 0);
+        shot.setAttribute('aria-hidden', 'true');
+        shot.style.cssText = `position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity ${ms}ms ease;`;
+        still?.remove();
+        still = shot;
+        container.appendChild(shot);
+        requestAnimationFrame(() => requestAnimationFrame(() => { shot.style.opacity = '0'; }));
+        setTimeout(() => { shot.remove(); if (still === shot) still = null; }, ms + 100);
+    }
 
     async function render(spec) {
         const token = ++renderToken;
@@ -279,7 +303,7 @@ export function createCakeViewer(container) {
         if (cake && shape === shownShape) {
             // Only the message changed: keep the cake and rewrite its top once typing pauses (every letter would
             // otherwise paint a new 1024 px picture).
-            writeTimer = setTimeout(() => placeWriting(spec?.message, token), 180);
+            writeTimer = setTimeout(() => placeWriting(spec?.message, token, true), 180);
             return;
         }
         const layers = spec?.layers ?? [];
@@ -304,11 +328,16 @@ export function createCakeViewer(container) {
         const built = photo
             ? buildDesignCake(photo, design.fit, toppings.filter((t) => loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [])
             : buildCake(layers, radius, loaded, anisotropy, loaded.get(spec?.photo) ?? null);
-        if (writing) {
-            disposeWriting(writing); // its bump picture isn't freed with the cake
-            cake?.remove(writing);
-            writing = null;
+        // Its materials are made ready on the graphics card first (in the background where the browser can), so
+        // showing it never stalls a frame.
+        await renderer.compileAsync?.(built.group, camera, scene).catch(() => null);
+        if (token !== renderToken) {
+            disposeGroup(built.group);
+            return;
         }
+        crossfade();
+        // The writing is kept for the new cake when it says the same (placeWriting() moves it onto the new top).
+        cake?.remove(writing);
         if (cake) {
             scene.remove(cake);
             disposeGroup(cake);
@@ -318,6 +347,8 @@ export function createCakeViewer(container) {
         scene.add(cake);
         shownShape = shape;
         topOf = photo ? null : { radius, y: built.height };
+        stopWarming?.();
+        stopWarming = photo ? null : warmShapes(radius);
         placeWriting(spec?.message, token);
 
         const height = built.height;
@@ -363,22 +394,42 @@ export function createCakeViewer(container) {
     }
 
     // Writes the message on the plain cake's top (a design has its own top: nothing is written there).
-    async function placeWriting(message, token) {
+    // fade: the cake stays and only its writing changes, so the old writing fades into the new.
+    async function placeWriting(message, token, fade = false) {
         const text = topOf && message?.text?.trim() ? message.text.trim() : '';
+        const key = text ? `${text}|${message.color}|${topOf.radius}` : '';
+        if (writing && key && writing.userData.key === key && cake) {
+            // The same writing on a new cake: moved onto its top, not painted again.
+            writing.position.y = topOf.y;
+            cake.add(writing);
+            castShadows();
+            return;
+        }
         if (text) {
             // The script font comes from Google Fonts; wait for it so the first letters aren't drawn in a fallback.
             await document.fonts?.load(`700 120px ${WRITING.font}`).catch(() => null);
             if (token !== renderToken) return;
         }
+        // The new writing is made and readied on the graphics card before the old one goes, so nothing stalls.
+        const next = text && cake ? makeWriting(text, message.color, topOf.radius, topOf.y, renderer.capabilities.getMaxAnisotropy()) : null;
+        if (next) {
+            next.userData.key = key;
+            await renderer.compileAsync?.(next, camera, scene).catch(() => null);
+            if (token !== renderToken) {
+                disposeWriting(next);
+                return;
+            }
+        }
+        if (fade) crossfade(300);
         if (writing) {
-            cake?.remove(writing);
+            writing.parent?.remove(writing);
             disposeWriting(writing);
             writing = null;
-            castShadows();
         }
-        if (!text || !cake) return;
-        writing = makeWriting(text, message.color, topOf.radius, topOf.y, renderer.capabilities.getMaxAnisotropy());
-        cake.add(writing);
+        if (next) {
+            writing = next;
+            cake.add(writing);
+        }
         castShadows();
     }
 
@@ -403,6 +454,9 @@ export function createCakeViewer(container) {
         renderer.setAnimationLoop(null);
         clearTimeout(resumeTimer);
         clearTimeout(writeTimer);
+        stopWarming?.();
+        still?.remove();
+        if (writing) disposeWriting(writing);
         visibility.disconnect();
         resizer.disconnect();
         document.removeEventListener('visibilitychange', updateLoop);
@@ -432,17 +486,17 @@ function buildCake(layers, radius, loaded, anisotropy, photo = null) {
 
     layers.forEach((layer, index) => {
         // The pictures start at a different place on each layer, so they don't line up.
-        add(new THREE.Mesh(spongeGeometry(radius, SPONGE_H, y), side('sponge', layer.sponge, SPONGE_H, index * 0.37))).position.y = y;
+        add(new THREE.Mesh(spongeShape(radius, y), side('sponge', layer.sponge, SPONGE_H, index * 0.37))).position.y = y;
         y += SPONGE_H;
 
-        add(new THREE.Mesh(creamGeometry(radius, CREAM_H, y), side('cream', layer.cream, CREAM_H, index * 0.61))).position.y = y;
+        add(new THREE.Mesh(creamShape(radius, y), side('cream', layer.cream, CREAM_H, index * 0.61))).position.y = y;
         y += CREAM_H;
     });
 
     // Frosting on top, in the top layer's cream: a rounded edge, a swirled top with its top picture, piped rosettes.
     const topCream = layers[layers.length - 1]?.cream ?? {};
-    add(new THREE.Mesh(rimGeometry(radius, TOP_H, TOP_ROUND, y), side('cream', topCream, TOP_H))).position.y = y;
-    add(new THREE.Mesh(topGeometry(radius - TOP_ROUND, radius), topMaterial(topCream, loaded, radius, anisotropy))).position.y = y + TOP_H;
+    add(new THREE.Mesh(rimShape(radius, y), side('cream', topCream, TOP_H))).position.y = y;
+    add(new THREE.Mesh(shared(`top:${radius}`, () => topGeometry(radius - TOP_ROUND, radius)), topMaterial(topCream, loaded, radius, anisotropy))).position.y = y + TOP_H;
 
     if (photo) {
         group.add(makePhotoTop(photo, radius, y + TOP_H, anisotropy));
@@ -463,7 +517,7 @@ function buildCake(layers, radius, loaded, anisotropy, photo = null) {
 
 /** Stands a cake (sitting at y = 0) on the champagne-gold pedestal, with a soft shadow under its foot. Returns the foot's height. */
 function addStand(group, radius) {
-    const stand = standGeometry(radius);
+    const stand = { foot: -0.66 * radius, geometry: shared(`stand:${radius}`, () => standGeometry(radius).geometry) };
     const mesh = new THREE.Mesh(stand.geometry, new THREE.MeshPhysicalMaterial({
         color: 0xcbbf9f, metalness: 0.6, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.2, envMapIntensity: 1.1,
     }));
@@ -1067,7 +1121,7 @@ function disposeWriting(mesh) {
 /** Piped rosettes around the top edge: star-tip ridges that twist up to a soft peak, each a little different. */
 function makeRosettes(radius, topY, color) {
     const size = 0.2 * (radius / 2);
-    const geometry = rosetteGeometry(size);
+    const geometry = shared(`rosette:${size}`, () => rosetteGeometry(size));
     const count = Math.round(5 * radius); // 10 on a 2 kg cake
     const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: color, emissiveIntensity: GLOW.cream });
     const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -1099,7 +1153,7 @@ function makeRosettes(radius, topY, color) {
 function makeCrumbs(radius, color) {
     const count = Math.round(CRUMBS * radius * 7);
     const material = new THREE.MeshStandardMaterial({ color, roughness: 1, emissive: color, emissiveIntensity: GLOW.sponge, flatShading: true });
-    const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), material, count);
+    const mesh = new THREE.InstancedMesh(shared('crumb', () => new THREE.DodecahedronGeometry(1, 0)), material, count);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
@@ -1225,19 +1279,16 @@ function smoothSeam(geometry) {
  */
 function sideMaterial(kind, surface, picture, height, circumference, anisotropy, offset = 0) {
     const base = picture ?? patternTexture(kind, surface?.color || FALLBACK_COLOR[kind]);
-    const map = base.clone();
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.anisotropy = anisotropy;
-
     const image = base.image;
-    if (picture && image && image.width / image.height > STRIP_RATIO) {
-        map.repeat.set(1, 1);
-    } else {
-        const tile = TILE_WORLD * (Number(surface?.scale) || 1);
-        map.repeat.set(Math.max(1, Math.round(circumference / tile)), height / tile);
-    }
-    map.offset.x = offset;
-    map.needsUpdate = true;
+    const strip = picture && image && image.width / image.height > STRIP_RATIO;
+    const tile = TILE_WORLD * (Number(surface?.scale) || 1);
+    const [repeatX, repeatY] = strip ? [1, 1] : [Math.max(1, Math.round(circumference / tile)), height / tile];
+    const map = sharedMap(base, `${repeatX}:${repeatY}:${offset}:${anisotropy}`, (map) => {
+        map.wrapS = map.wrapT = THREE.RepeatWrapping;
+        map.anisotropy = anisotropy;
+        map.repeat.set(repeatX, repeatY);
+        map.offset.x = offset;
+    });
 
     if (kind === 'sponge') {
         return new THREE.MeshStandardMaterial({
@@ -1256,17 +1307,16 @@ function sideMaterial(kind, surface, picture, height, circumference, anisotropy,
 function topMaterial(cream, loaded, radius, anisotropy) {
     const top = loaded.get(cream?.top);
     const base = top ?? loaded.get(cream?.side) ?? patternTexture('cream', cream?.color || FALLBACK_COLOR.cream);
-    const map = base.clone();
-    map.anisotropy = anisotropy;
-
-    if (top) {
-        map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
-    } else {
-        const tile = TILE_WORLD * (Number(cream?.scale) || 1);
-        map.wrapS = map.wrapT = THREE.RepeatWrapping;
-        map.repeat.set((2 * radius) / tile, (2 * radius) / tile);
-    }
-    map.needsUpdate = true;
+    const tile = TILE_WORLD * (Number(cream?.scale) || 1);
+    const map = sharedMap(base, top ? `top:${anisotropy}` : `top:${(2 * radius) / tile}:${anisotropy}`, (map) => {
+        map.anisotropy = anisotropy;
+        if (top) {
+            map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+        } else {
+            map.wrapS = map.wrapT = THREE.RepeatWrapping;
+            map.repeat.set((2 * radius) / tile, (2 * radius) / tile);
+        }
+    });
 
     return new THREE.MeshStandardMaterial({
         map, bumpMap: map, bumpScale: BUMP.cream, roughness: 1, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: GLOW.cream,
@@ -1394,9 +1444,17 @@ function loadTexture(url) {
 }
 
 /** The average color of a picture (for the rosettes, so they match the cream), else the fallback color. */
+const averages = new Map();
 function averageColor(texture, fallback) {
     const image = texture?.image;
     if (!image) return fallback;
+    // Worked out once per picture: shrinking a large picture and reading it back is slow.
+    if (averages.has(texture.uuid)) return averages.get(texture.uuid);
+    averages.set(texture.uuid, readAverage(image, fallback));
+
+    return averages.get(texture.uuid);
+}
+function readAverage(image, fallback) {
     try {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 1;
@@ -1539,14 +1597,72 @@ function occlusionTexture() {
     return occlusionMap;
 }
 
-/** Frees what one cake used; the shared pictures and patterns stay for the next pick. */
+/*
+ * Kept between picks: a layer's shape depends only on the cake's size and where the layer sits, not on its flavor,
+ * and a picture set up for a layer (its repeat and offset) is the same whenever that flavor is in that place. So a
+ * new pick only swaps materials: nothing is rebuilt with noise or sent to the graphics card again.
+ */
+const shapes = new Map();
+function shared(key, make) {
+    if (!shapes.has(key)) {
+        const geometry = make();
+        geometry.userData.shared = true;
+        shapes.set(key, geometry);
+    }
+
+    return shapes.get(key);
+}
+
+const spongeShape = (radius, y) => shared(`sponge:${radius}:${y.toFixed(4)}`, () => spongeGeometry(radius, SPONGE_H, y));
+const creamShape = (radius, y) => shared(`cream:${radius}:${y.toFixed(4)}`, () => creamGeometry(radius, CREAM_H, y));
+const rimShape = (radius, y) => shared(`rim:${radius}:${y.toFixed(4)}`, () => rimGeometry(radius, TOP_H, TOP_ROUND, y));
+
+/**
+ * Builds, while the browser is idle and one shape at a time, every layer's shape a cake of this size can have (up
+ * to WARM_LAYERS), so a layer count not seen yet shows at once too. Returns a function that stops it.
+ */
+const WARM_LAYERS = 8;
+function warmShapes(radius) {
+    const jobs = [];
+    for (let i = 0; i < WARM_LAYERS; i++) {
+        const y = i * (SPONGE_H + CREAM_H);
+        jobs.push(() => spongeShape(radius, y), () => creamShape(radius, y + SPONGE_H), () => rimShape(radius, y + SPONGE_H + CREAM_H));
+    }
+    const idle = window.requestIdleCallback ?? ((fn) => setTimeout(() => fn({ timeRemaining: () => 8 }), 60));
+    const cancel = window.cancelIdleCallback ?? clearTimeout;
+    let handle = null;
+    const next = (deadline) => {
+        while (jobs.length && deadline.timeRemaining() > 4) jobs.shift()();
+        handle = jobs.length ? idle(next) : null;
+    };
+    handle = idle(next);
+
+    return () => { if (handle !== null) cancel(handle); };
+}
+
+const maps = new Map();
+function sharedMap(base, key, setUp) {
+    const id = `${base.uuid}:${key}`;
+    if (!maps.has(id)) {
+        const map = base.clone();
+        setUp(map);
+        map.needsUpdate = true;
+        map.userData.shared = true;
+        maps.set(id, map);
+    }
+
+    return maps.get(id);
+}
+
+/** Frees what one cake used; the shared shapes, pictures and patterns stay for the next pick. */
 function disposeGroup(group) {
+    const own = (texture) => texture && !texture.userData?.shared && texture !== shadowMap && texture !== occlusionMap;
     group.traverse((object) => {
-        object.geometry?.dispose();
+        if (!object.geometry?.userData.shared) object.geometry?.dispose();
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.filter(Boolean).forEach((material) => {
-            if (material.map && material.map !== shadowMap && material.map !== occlusionMap) material.map.dispose();
-            material.uniforms?.map?.value?.dispose();
+            if (own(material.map)) material.map.dispose();
+            if (own(material.uniforms?.map?.value)) material.uniforms.map.value.dispose();
             material.dispose();
         });
     });

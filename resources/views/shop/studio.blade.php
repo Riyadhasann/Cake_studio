@@ -527,6 +527,8 @@
             let viewer3d = null;
             // A drag across the design photo: where it started and which photo was showing then.
             let spinDrag = null;
+            const preloaded = []; // the pictures fetched ahead, kept so the browser holds them decoded
+            const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             const SPIN_STEP_PX = 10; // drag this far to move one photo around the cake
             const rememberView = (view) => { try { localStorage.setItem('cake-preview-view', view); } catch (e) {} };
             const rememberedView = () => { try { return localStorage.getItem('cake-preview-view'); } catch (e) { return null; } };
@@ -745,19 +747,20 @@
                     return url && !this.broken.includes(url) ? url : null;
                 },
                 // The fill of one slot in the SVG drawing: the flavor's photo for this slot, else its layer image
-                // (a strip mapped onto the band, or cropped to it), else its color.
-                slotFill(layerNo, type) {
+                // (a strip mapped onto the band, or cropped to it), else its color. count: the layer count of the drawing
+                // the slot is in (every layer count's drawing stays on the page, hidden, so switching is instant).
+                slotFill(layerNo, type, count = this.layerCount) {
                     const [list, id] = this.slotFlavor(layerNo, type);
-                    const photo = this.slotPhoto(layerNo, type);
+                    const photo = this.slotPhoto(layerNo, type, count);
                     if (photo) return `url(#cake-photo-${photo.id})`;
-                    if (this.slotStrip(layerNo, type)) return this.flavorColor(list, id); // the strip is drawn over it
+                    if (this.slotStrip(layerNo, type, count)) return this.flavorColor(list, id); // the strip is drawn over it
                     if (this.flavorImage(list, id)) return `url(#cake-image-${type}-${id})`;
                     return this.flavorColor(list, id);
                 },
                 // The flavor's layer image as a strip mapped onto the band, on a cake photo when nothing more specific
                 // (a photo for this slot) applies: {url, width, height, top, bottom}, else null.
-                slotStrip(layerNo, type) {
-                    if (!this.hasPhotoBase || this.slotPhoto(layerNo, type)) return null;
+                slotStrip(layerNo, type, count = this.layerCount) {
+                    if (!this.variantBases[count] || this.slotPhoto(layerNo, type, count)) return null;
                     const [list, id] = this.slotFlavor(layerNo, type);
                     const strip = this.flavor(list, id)?.strip;
                     const url = this.flavorImage(list, id);
@@ -765,8 +768,8 @@
                 },
                 // The affine map from one arm of the strip in the image (0 = left, 1 = right) onto the same arm of
                 // the band [top left, top middle, top right, bottom right, bottom middle, bottom left].
-                armTransform(layerNo, type, arm, band) {
-                    const strip = this.slotStrip(layerNo, type);
+                armTransform(layerNo, type, count, arm, band) {
+                    const strip = this.slotStrip(layerNo, type, count);
                     if (!strip) return null;
                     const [l0, a0, r0, , a1, l1] = band;
                     const [o, u, v] = arm === 0 ? [strip.top[0], strip.top[1], strip.bottom[0]] : [strip.top[1], strip.top[2], strip.bottom[1]];
@@ -784,17 +787,29 @@
                     const f = o2[1] - (b * o[0] + d * o[1]);
                     return `matrix(${[a, b, c, d, e, f].map(n => +n.toFixed(5)).join(' ')})`;
                 },
+                // Everything that decides how a slot looks, as one string, so arrive() can tell when it changed.
+                slotLook(layerNo, type, count = this.layerCount) {
+                    return `${this.slotFill(layerNo, type, count)} ${this.slotStrip(layerNo, type, count)?.url ?? ''}`;
+                },
+                // A slot whose look changed (a new flavor picked) fades in from faint, so the new layer arrives
+                // smoothly. The first look of a slot (page load, a layer added) shows as it is.
+                arrive(el, look) {
+                    const changed = el._look !== undefined && el._look !== look;
+                    el._look = look;
+                    if (!changed || still || !el.isConnected || !el.getClientRects().length) return;
+                    el.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+                },
                 slotColor(layerNo, type) {
                     const [list, id] = this.slotFlavor(layerNo, type);
                     return this.flavorColor(list, id);
                 },
-                slotHasArt(layerNo, type) {
+                slotHasArt(layerNo, type, count = this.layerCount) {
                     const [list, id] = this.slotFlavor(layerNo, type);
-                    return Boolean(this.slotPhoto(layerNo, type) || this.flavorImage(list, id));
+                    return Boolean(this.slotPhoto(layerNo, type, count) || this.flavorImage(list, id));
                 },
-                slotPhoto(layerNo, type) {
+                slotPhoto(layerNo, type, count = this.layerCount) {
                     const [, id] = this.slotFlavor(layerNo, type);
-                    const photo = this.variantPhotos[this.layerCount]?.[`${type}-${id}-${layerNo}`];
+                    const photo = this.variantPhotos[count]?.[`${type}-${id}-${layerNo}`];
                     return photo && !this.broken.includes(photo.url) ? photo : null;
                 },
                 slotFlavor(layerNo, type) {
@@ -952,18 +967,26 @@
                     if (this.designs.some(d => d.id === config.initialDesignId)) { this.cakeType = 'normal'; this.selectDesign(config.initialDesignId); }
 
                     if (!this.variantLayers.length) return;
-                    const preload = (urls) => urls.forEach(url => { new Image().src = url; });
+                    // Fetched and decoded ahead (decode() keeps the picture ready to paint), so a new layer count or
+                    // flavor shows at once instead of popping in. The current layer count's photos go first.
+                    const preload = (urls) => urls.forEach(url => {
+                        const image = new Image();
+                        image.decoding = 'async';
+                        image.src = url;
+                        image.decode?.().catch(() => null);
+                        preloaded.push(image);
+                    });
                     const photosOf = (layers) => [
                         this.variantBases[layers],
                         ...Object.values(this.variantPhotos[layers] ?? {}).map(photo => photo.url),
                     ].filter(Boolean);
                     const whenLoaded = (fn) => document.readyState === 'complete' ? fn() : window.addEventListener('load', fn, { once: true });
 
-                    whenLoaded(() => preload([
-                        ...[...this.sponges, ...this.creams].map(f => f.image).filter(Boolean),
+                    whenLoaded(() => preload([...new Set([
                         ...photosOf(this.layerCount),
-                    ]));
-                    this.$watch('layerCount', (layers) => whenLoaded(() => preload(photosOf(layers))));
+                        ...[...this.sponges, ...this.creams].map(f => f.image).filter(Boolean),
+                        ...this.variantLayers.flatMap(photosOf),
+                    ])]));
                 },
 
                 format(value) {

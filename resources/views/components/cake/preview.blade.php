@@ -138,16 +138,30 @@
         height: auto;
         margin: 0 -2cqw;
         overflow: visible;
-        animation: cake-layer-in .35s ease-out;
+    }
+    /* A new layer count arrives: the new drawing fades in and settles while the old one fades away under it */
+    .cake-arrive {
+        transition: opacity .45s ease, transform .5s cubic-bezier(.2, .8, .2, 1);
+    }
+    .cake-arrive-from {
+        opacity: 0;
+        transform: translateY(1.2%) scale(.985);
+    }
+    .cake-leave {
+        transition: opacity .35s ease;
+    }
+    .cake-leave-to {
+        opacity: 0;
     }
     /* A drawing on a cake photo is the whole cake: the stage takes the photo's proportions. */
     .cake-stage.is-photo {
-        display: block;
+        display: grid; /* the drawings share one cell, so the old and the new one cross-fade in place */
         aspect-ratio: auto;
         padding: 0;
     }
     /* The photo's light studio backdrop multiplies away into the scene, and its edges fade out */
     .cake-svg.cake-photo {
+        grid-area: 1 / 1;
         width: 100%;
         margin: 0;
         mix-blend-mode: multiply;
@@ -170,7 +184,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
         .cake-layer, .cake-svg { animation: none; }
-        .cake-sponge, .cake-cream, .cake-slot { transition: none; }
+        .cake-sponge, .cake-cream, .cake-slot, .cake-arrive, .cake-leave { transition: none; }
     }
 </style>
 
@@ -223,12 +237,13 @@
             </svg>
         @endif
 
-        {{-- A drawing on a cake photo: the photo is the whole cake (plate and top included), so it fills the stage --}}
+        {{-- A drawing on a cake photo: the photo is the whole cake (plate and top included), so it fills the stage.
+             Every layer count's drawing is built once and kept, hidden, so changing the count only swaps which one shows. --}}
         @foreach ($variants as $layers => $variant)
             @if ($variant['base_image'])
-                <template x-if="hasVariant && layerCount === {{ $layers }}">
-                    <x-cake.variant-svg :layers="$layers" :variant="$variant" />
-                </template>
+                <x-cake.variant-svg :layers="$layers" :variant="$variant" x-show="layerCount === {{ $layers }}" x-cloak
+                                    x-transition:enter="cake-arrive" x-transition:enter-start="cake-arrive-from"
+                                    x-transition:leave="cake-leave" x-transition:leave-end="cake-leave-to" />
             @endif
         @endforeach
 
@@ -243,9 +258,9 @@
             {{-- The admin's drawing for this layer count --}}
             @foreach ($variants as $layers => $variant)
                 @unless ($variant['base_image'])
-                    <template x-if="hasVariant && layerCount === {{ $layers }}">
-                        <x-cake.variant-svg :layers="$layers" :variant="$variant" />
-                    </template>
+                    {{-- Stacked between the plate and the frosting: the new one arrives, the old one goes at once (it would push the cake up) --}}
+                    <x-cake.variant-svg :layers="$layers" :variant="$variant" x-show="layerCount === {{ $layers }}" x-cloak
+                                        x-transition:enter="cake-arrive" x-transition:enter-start="cake-arrive-from" />
                 @endunless
             @endforeach
 

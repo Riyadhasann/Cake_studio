@@ -42,7 +42,9 @@ test('published variants are sent keyed by layer count, bottom layer and sponge 
             return true;
         })
         ->assertSee("variantLayers: JSON.parse('[2,3]')", false)
-        ->assertSee('x-if="hasVariant && layerCount === 3"', false)
+        // Every layer count's drawing is on the page, only the picked one shown
+        ->assertSee('x-show="layerCount === 2"', false)
+        ->assertSee('x-show="layerCount === 3"', false)
         ->assertSee('<path d="M0 0H700" stroke="#3b2a27"/>', false)
         ->assertSee('id="cake-image-cream-'.$this->cream->id.'"', false);
 });
