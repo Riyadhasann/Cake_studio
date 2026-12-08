@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "resources/views/shop/studio.blade.php": {
-    "mtime": 1796636128.3957179,
-    "seen": 1796636717.311134,
-    "ast_hash": "d5b632f46589081637354177baeaf0a8",
+    "mtime": 1796702262.9951863,
+    "seen": 1796703082.4346046,
+    "ast_hash": "2bed3e57f954a974d09e930a382fc32a",
     "semantic_hash": ""
   },
   "resources/views/shop/track.blade.php": {
