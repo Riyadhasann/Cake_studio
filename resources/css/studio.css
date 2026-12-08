@@ -443,6 +443,27 @@
     transition: transform 0.6s var(--ease-out);
 }
 
+/* A part that opens under its choice (cake type): it grows to its height and fades in, and folds away again */
+.reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+        grid-template-rows 0.45s var(--ease-out),
+        opacity 0.3s ease;
+}
+.reveal.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+        grid-template-rows 0.45s var(--ease-out),
+        opacity 0.4s 0.1s ease;
+}
+.reveal > * {
+    min-height: 0;
+    overflow: hidden;
+}
+
 /* A card with an open dropdown sits above the cards after it, so the list is never covered */
 .panel:has([aria-expanded='true']) {
     position: relative;

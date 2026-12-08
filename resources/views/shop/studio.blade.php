@@ -292,84 +292,91 @@
                             <span class="chip shrink-0" x-text="cakeType === 'photo' ? 'Photo cake' : (selectedDesign?.name ?? 'Plain')"></span>
                         </div>
 
-                        {{-- Normal cake (plain or a design) or photo cake --}}
-                        <div class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-4" role="radiogroup" aria-labelledby="cake-type-heading">
-                            <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                        {{-- Normal cake, then photo cake under it; neither is picked at first, and the picked one's part opens smoothly right under it --}}
+                        <div class="mt-4 border-t border-line pt-4" role="radiogroup" aria-labelledby="cake-type-heading">
+                            <label class="flex cursor-pointer items-center gap-2.5 py-1 text-sm font-semibold">
                                 <input type="radio" name="cake_type" value="normal" x-model="cakeType" class="size-4 accent-brand">
                                 Normal cake
                             </label>
-                            <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                            <div class="reveal" :class="cakeType === 'normal' && 'is-open'" :inert="cakeType !== 'normal'">
+                                <div><div class="-mx-2 px-2 pt-3 pb-2">
+                                <p id="design-heading" class="text-xs font-bold text-brown">Pick a design</p>
+                                <div class="relative mt-2" x-data="{ atStart: true, atEnd: false, update() { const el = this.$refs.track; this.atStart = el.scrollLeft < 4; this.atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4; }, slide(dir) { this.$refs.track.scrollBy({ left: dir * this.$refs.track.clientWidth * 0.8, behavior: 'smooth' }); } }" x-init="$nextTick(() => update())">
+                                    <div x-ref="track" @scroll.debounce.50ms="update()" class="slider flex gap-3 overflow-x-auto pb-1" role="group" aria-labelledby="design-heading">
+                                        {{-- No design: the plain layered cake --}}
+                                        <button type="button" @click="selectDesign(null)" :aria-pressed="designId === null" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
+                                            <span class="cake-scene relative block aspect-square w-full overflow-hidden rounded-md" aria-hidden="true">
+                                                <span class="absolute bottom-[19%] left-1/2 flex w-[42%] -translate-x-1/2 flex-col-reverse gap-0.5">
+                                                    <template x-for="i in 3" :key="i">
+                                                        <span class="flex flex-col-reverse gap-px"><span class="h-2 rounded-sm bg-brown/60"></span><span class="h-1 rounded-full bg-gold"></span></span>
+                                                    </template>
+                                                </span>
+                                            </span>
+                                            <span class="mt-1.5 block truncate text-xs font-semibold">Plain</span>
+                                            <span class="block text-xs font-normal text-ink/65">Just your layers</span>
+                                        </button>
+                                        <template x-for="design in designs" :key="design.id">
+                                            <button type="button" @click="selectDesign(design.id)" :aria-pressed="designId === design.id" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
+                                                <span class="cake-scene relative block aspect-square w-full overflow-hidden rounded-md">
+                                                    <img :src="design.frames[0]" :alt="design.name" class="cake-scene-item" loading="lazy">
+                                                    <span x-show="design.frames.length > 1" class="absolute top-1 right-1 rounded bg-white/95 px-1.5 py-0.5 text-[0.6rem] font-bold text-ink shadow-sm">360°</span>
+                                                </span>
+                                                <span class="mt-1.5 block truncate text-xs font-semibold" x-text="design.name" :title="design.name"></span>
+                                                <span class="block text-xs font-normal text-ink/65" x-text="Number(design.extra_price) > 0 ? '+৳' + Number(design.extra_price).toLocaleString('en-US') : 'Included'"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                    <button type="button" x-show="!atStart" x-transition.opacity @click="slide(-1)" aria-label="Previous designs"
+                                            class="absolute top-1/2 -left-2 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-white text-ink shadow-md hover:text-brand">
+                                        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.8 4.2a1 1 0 0 1 0 1.4L8.4 10l4.4 4.4a1 1 0 0 1-1.4 1.4l-5.1-5.1a1 1 0 0 1 0-1.4l5.1-5.1a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+                                    </button>
+                                    <button type="button" x-show="!atEnd" x-transition.opacity @click="slide(1)" aria-label="More designs"
+                                            class="absolute top-1/2 -right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-white text-ink shadow-md hover:text-brand">
+                                        <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 15.8a1 1 0 0 1 0-1.4l4.4-4.4-4.4-4.4a1 1 0 1 1 1.4-1.4l5.1 5.1a1 1 0 0 1 0 1.4l-5.1 5.1a1 1 0 0 1-1.4 0Z" clip-rule="evenodd"/></svg>
+                                    </button>
+                                </div>
+                                </div></div>
+                            </div>
+
+                            <label class="mt-2 flex cursor-pointer items-center gap-2.5 border-t border-line pt-3 pb-1 text-sm font-semibold">
                                 <input type="radio" name="cake_type" value="photo" x-model="cakeType" class="size-4 accent-brand">
                                 Photo cake
                                 <span x-show="photoPrice > 0" class="text-xs font-normal text-ink/65" x-text="'+৳' + Number(photoPrice).toLocaleString('en-US')"></span>
                             </label>
-                        </div>
+                            <div class="reveal" :class="cakeType === 'photo' && 'is-open'" :inert="cakeType !== 'photo'">
+                                <div><div class="pt-3 pb-1">
+                                {{-- Photo cake: the customer's picture, shown on the cake's top in the preview as soon as it is picked --}}
+                                <div x-data="{ open: true }" class="inset-box"
+                                     @dragover.prevent @drop.prevent="pickPhoto($event.dataTransfer.files[0])">
+                                    <button type="button" @click="open = !open" :aria-expanded="open" aria-controls="photo-upload"
+                                            class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-brand">
+                                        <span>Upload your photo (max <span x-text="Math.round(photoMaxKb / 1024)"></span> MB)</span>
+                                        <svg class="size-4 shrink-0 transition" :class="open || 'rotate-180'" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.2 12.8a1 1 0 0 0 1.4 0L10 8.4l4.4 4.4a1 1 0 0 0 1.4-1.4l-5.1-5.1a1 1 0 0 0-1.4 0l-5.1 5.1a1 1 0 0 0 0 1.4Z" clip-rule="evenodd"/></svg>
+                                    </button>
+                                    <div x-show="open" id="photo-upload" class="px-4 pb-4">
+                                        <input type="file" x-ref="photoInput" id="cake-photo" accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1"
+                                               @change="pickPhoto($event.target.files[0]); $event.target.value = ''">
 
-                        {{-- Photo cake: the customer's picture, shown on the cake's top in the preview as soon as it is picked --}}
-                        <div x-show="cakeType === 'photo'" x-cloak x-data="{ open: true }" class="inset-box mt-4"
-                             @dragover.prevent @drop.prevent="pickPhoto($event.dataTransfer.files[0])">
-                            <button type="button" @click="open = !open" :aria-expanded="open" aria-controls="photo-upload"
-                                    class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-brand">
-                                <span>Upload your photo (max <span x-text="Math.round(photoMaxKb / 1024)"></span> MB)</span>
-                                <svg class="size-4 shrink-0 transition" :class="open || 'rotate-180'" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4.2 12.8a1 1 0 0 0 1.4 0L10 8.4l4.4 4.4a1 1 0 0 0 1.4-1.4l-5.1-5.1a1 1 0 0 0-1.4 0l-5.1 5.1a1 1 0 0 0 0 1.4Z" clip-rule="evenodd"/></svg>
-                            </button>
-                            <div x-show="open" id="photo-upload" class="px-4 pb-4">
-                                <input type="file" x-ref="photoInput" id="cake-photo" accept="image/jpeg,image/png,image/webp" class="sr-only" tabindex="-1"
-                                       @change="pickPhoto($event.target.files[0]); $event.target.value = ''">
+                                        <button type="button" x-show="!photoFile" @click="$refs.photoInput.click()" class="btn-outline">Upload your photo</button>
 
-                                <button type="button" x-show="!photoFile" @click="$refs.photoInput.click()" class="btn-outline">Upload your photo</button>
-
-                                <div x-show="photoFile" x-cloak class="flex items-center gap-3">
-                                    <img :src="photoUrl ?? ''" alt="Your photo" class="size-16 shrink-0 rounded-full border-2 border-white object-cover shadow-box">
-                                    <div class="min-w-0 flex-1">
-                                        <p class="truncate text-sm font-semibold" x-text="photoFile?.name ?? ''"></p>
-                                        <p class="text-xs text-ink/65" x-text="!photoFile ? '' : photoFile.size < 1048576 ? Math.max(1, Math.round(photoFile.size / 1024)) + ' KB' : (photoFile.size / 1048576).toFixed(1) + ' MB'"></p>
-                                        <div class="mt-1.5 flex gap-2">
-                                            <button type="button" @click="$refs.photoInput.click()" class="btn-outline btn-sm">Change</button>
-                                            <button type="button" @click="removePhoto()" class="btn-outline btn-sm">Remove</button>
+                                        <div x-show="photoFile" x-cloak class="flex items-center gap-3">
+                                            <img :src="photoUrl ?? ''" alt="Your photo" class="size-16 shrink-0 rounded-full border-2 border-white object-cover shadow-box">
+                                            <div class="min-w-0 flex-1">
+                                                <p class="truncate text-sm font-semibold" x-text="photoFile?.name ?? ''"></p>
+                                                <p class="text-xs text-ink/65" x-text="!photoFile ? '' : photoFile.size < 1048576 ? Math.max(1, Math.round(photoFile.size / 1024)) + ' KB' : (photoFile.size / 1048576).toFixed(1) + ' MB'"></p>
+                                                <div class="mt-1.5 flex gap-2">
+                                                    <button type="button" @click="$refs.photoInput.click()" class="btn-outline btn-sm">Change</button>
+                                                    <button type="button" @click="removePhoto()" class="btn-outline btn-sm">Remove</button>
+                                                </div>
+                                            </div>
                                         </div>
+
+                                        <p x-show="photoError" x-text="photoError" x-cloak role="alert" class="mt-3 text-sm font-medium text-clay"></p>
+                                        <p class="mt-3 text-xs text-ink/65">JPG, PNG or WebP. It is printed as a circle on the cake's top, so keep faces and words near the middle. You can also drop a picture here.</p>
                                     </div>
                                 </div>
-
-                                <p x-show="photoError" x-text="photoError" x-cloak role="alert" class="mt-3 text-sm font-medium text-clay"></p>
-                                <p class="mt-3 text-xs text-ink/65">JPG, PNG or WebP. It is printed as a circle on the cake's top, so keep faces and words near the middle. You can also drop a picture here.</p>
+                                </div></div>
                             </div>
-                        </div>
-
-                        <p id="design-heading" x-show="cakeType === 'normal'" class="mt-4 text-xs font-bold text-brown">Pick a design</p>
-                        <div x-show="cakeType === 'normal'" class="relative mt-2" x-data="{ atStart: true, atEnd: false, update() { const el = this.$refs.track; this.atStart = el.scrollLeft < 4; this.atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4; }, slide(dir) { this.$refs.track.scrollBy({ left: dir * this.$refs.track.clientWidth * 0.8, behavior: 'smooth' }); } }" x-init="$nextTick(() => update())">
-                            <div x-ref="track" @scroll.debounce.50ms="update()" class="slider flex gap-3 overflow-x-auto pb-1" role="group" aria-labelledby="design-heading">
-                                {{-- No design: the plain layered cake --}}
-                                <button type="button" @click="selectDesign(null)" :aria-pressed="designId === null" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
-                                    <span class="cake-scene relative block aspect-square w-full overflow-hidden rounded-md" aria-hidden="true">
-                                        <span class="absolute bottom-[19%] left-1/2 flex w-[42%] -translate-x-1/2 flex-col-reverse gap-0.5">
-                                            <template x-for="i in 3" :key="i">
-                                                <span class="flex flex-col-reverse gap-px"><span class="h-2 rounded-sm bg-brown/60"></span><span class="h-1 rounded-full bg-gold"></span></span>
-                                            </template>
-                                        </span>
-                                    </span>
-                                    <span class="mt-1.5 block truncate text-xs font-semibold">Plain</span>
-                                    <span class="block text-xs font-normal text-ink/65">Just your layers</span>
-                                </button>
-                                <template x-for="design in designs" :key="design.id">
-                                    <button type="button" @click="selectDesign(design.id)" :aria-pressed="designId === design.id" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
-                                        <span class="cake-scene relative block aspect-square w-full overflow-hidden rounded-md">
-                                            <img :src="design.frames[0]" :alt="design.name" class="cake-scene-item" loading="lazy">
-                                            <span x-show="design.frames.length > 1" class="absolute top-1 right-1 rounded bg-white/95 px-1.5 py-0.5 text-[0.6rem] font-bold text-ink shadow-sm">360°</span>
-                                        </span>
-                                        <span class="mt-1.5 block truncate text-xs font-semibold" x-text="design.name" :title="design.name"></span>
-                                        <span class="block text-xs font-normal text-ink/65" x-text="Number(design.extra_price) > 0 ? '+৳' + Number(design.extra_price).toLocaleString('en-US') : 'Included'"></span>
-                                    </button>
-                                </template>
-                            </div>
-                            <button type="button" x-show="!atStart" x-transition.opacity @click="slide(-1)" aria-label="Previous designs"
-                                    class="absolute top-1/2 -left-2 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-white text-ink shadow-md hover:text-brand">
-                                <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.8 4.2a1 1 0 0 1 0 1.4L8.4 10l4.4 4.4a1 1 0 0 1-1.4 1.4l-5.1-5.1a1 1 0 0 1 0-1.4l5.1-5.1a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
-                            </button>
-                            <button type="button" x-show="!atEnd" x-transition.opacity @click="slide(1)" aria-label="More designs"
-                                    class="absolute top-1/2 -right-2 grid size-7 -translate-y-1/2 place-items-center rounded-full border border-line bg-white text-ink shadow-md hover:text-brand">
-                                <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 15.8a1 1 0 0 1 0-1.4l4.4-4.4-4.4-4.4a1 1 0 1 1 1.4-1.4l5.1 5.1a1 1 0 0 1 0 1.4l-5.1 5.1a1 1 0 0 1-1.4 0Z" clip-rule="evenodd"/></svg>
-                            </button>
                         </div>
                     </section>
 
@@ -547,7 +554,7 @@
 
                 sizeId: config.sizes[0]?.id ?? null,
                 layers: Array.from({ length: minLayers }, makeLayer), // bottom layer first
-                cakeType: 'normal', // 'normal' (plain or a design) or 'photo' (the customer's picture printed on the top)
+                cakeType: null, // none picked yet (a plain cake), 'normal' (plain or a design) or 'photo' (the customer's picture printed on the top)
                 photoFile: null, // the picture picked for a photo cake (a File), sent with the cake
                 photoUrl: null, // a local URL of it, for the previews
                 photoError: '',
@@ -942,7 +949,7 @@
                     this.$watch('layerCount', () => this.showPhoto());
 
                     // A design picked on the home page (?design=ID) starts selected.
-                    if (this.designs.some(d => d.id === config.initialDesignId)) this.selectDesign(config.initialDesignId);
+                    if (this.designs.some(d => d.id === config.initialDesignId)) { this.cakeType = 'normal'; this.selectDesign(config.initialDesignId); }
 
                     if (!this.variantLayers.length) return;
                     const preload = (urls) => urls.forEach(url => { new Image().src = url; });
@@ -1009,7 +1016,7 @@
                         // Sent as a form, so a photo cake's picture can go with it.
                         const body = new FormData();
                         body.append('cake_size_id', this.sizeId);
-                        body.append('cake_type', this.cakeType);
+                        body.append('cake_type', this.cakeType ?? 'normal');
                         if (this.designId !== null && this.cakeType !== 'photo') body.append('cake_design_id', this.designId);
                         this.payloadLayers.forEach((layer, i) => {
                             body.append(`layers[${i}][sponge_flavor_id]`, layer.sponge_flavor_id);
