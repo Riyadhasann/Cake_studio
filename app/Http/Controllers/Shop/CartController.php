@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers\Shop;
 
+use App\Actions\Cart\PriceCakeItem;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Shop\PlaceOrderRequest;
 use App\Http\Requests\Shop\StoreCakeCustomizationRequest;
-use App\Models\CakeDesign;
-use App\Models\CakeSize;
-use App\Models\CreamFlavor;
 use App\Models\Order;
-use App\Models\SpongeFlavor;
 use App\Services\CartService;
 use App\Services\PublicUploads;
-use App\Services\SiteSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -21,62 +17,38 @@ use Illuminate\View\View;
 
 class CartController extends Controller
 {
-    public function store(StoreCakeCustomizationRequest $request, CartService $cart, SiteSettings $settings, PublicUploads $uploads): JsonResponse
+    public function store(StoreCakeCustomizationRequest $request, CartService $cart, PriceCakeItem $price, PublicUploads $uploads): JsonResponse
     {
         $validated = $request->validated();
-        $submitted = array_values($validated['layers']);
+        $photo = $request->file('photo');
+        $isPhotoCake = ($validated['cake_type'] ?? 'normal') === 'photo' && $photo instanceof UploadedFile;
 
-        $size = CakeSize::findOrFail($request->integer('cake_size_id'));
+        // Names and prices come from the database, never from the browser.
+        $priced = $price->handle(
+            $request->integer('cake_size_id'),
+            array_map(fn (array $layer) => ['sponge_id' => $layer['sponge_flavor_id'], 'cream_id' => $layer['cream_flavor_id']], array_values($validated['layers'])),
+            $request->filled('cake_design_id') ? $request->integer('cake_design_id') : null,
+            $isPhotoCake,
+        );
+        abort_if($priced === null, 422, 'Part of this cake is no longer available. Please reload the page.');
 
-        // Load every flavor once, then look each layer up. Names and prices come from the database.
-        $sponges = SpongeFlavor::whereIn('id', array_column($submitted, 'sponge_flavor_id'))->get()->keyBy('id');
-        $creams = CreamFlavor::whereIn('id', array_column($submitted, 'cream_flavor_id'))->get()->keyBy('id');
-
-        $unitPrice = (float) $size->price;
-        $layers = [];
-
-        foreach ($submitted as $index => $layer) {
-            $sponge = $sponges[(int) $layer['sponge_flavor_id']];
-            $cream = $creams[(int) $layer['cream_flavor_id']];
-
-            $unitPrice += (float) $sponge->extra_price + (float) $cream->extra_price;
-
-            $layers[] = [
-                'position' => $index + 1,
-                'sponge_id' => $sponge->id,
-                'sponge_name' => $sponge->name,
-                'cream_id' => $cream->id,
-                'cream_name' => $cream->name,
-                // For the little cake drawn next to each cart item
-                'sponge_color' => $sponge->color,
-                'cream_color' => $cream->color,
-            ];
-        }
-
-        // The design's price comes from the database too.
-        $design = $request->filled('cake_design_id') ? CakeDesign::with('frames')->findOrFail($request->integer('cake_design_id')) : null;
-        $unitPrice += $design ? (float) $design->extra_price : 0;
-        $cover = $design?->frames->first()?->image;
+        $design = $priced['design'];
         $message = filled($validated['message'] ?? null) ? $validated['message'] : null;
 
-        // A photo cake: the customer's picture is kept (as WebP when it can be) and its price added.
-        $photo = $request->file('photo');
-        $photoPath = ($validated['cake_type'] ?? 'normal') === 'photo' && $photo instanceof UploadedFile ? $uploads->storeAsWebp($photo, 'cake-orders', 90) : null;
-        $unitPrice += $photoPath ? $settings->photoCakePrice() : 0;
-
         $cart->add([
-            'size_id' => $size->id,
-            'size_label' => $size->label,
+            'size_id' => $priced['size']->id,
+            'size_label' => $priced['size']->label,
             'design_id' => $design?->id,
             'design_name' => $design?->name,
-            'design_image' => $cover,
-            'photo_image' => $photoPath,
-            'layers' => $layers,
+            'design_image' => $design?->frames->first()?->image,
+            // A photo cake: the customer's picture is kept (as WebP when it can be).
+            'photo_image' => $isPhotoCake ? $uploads->storeAsWebp($photo, 'cake-orders', 90) : null,
+            'layers' => $priced['layers'],
             'message' => $message,
             // Only kept with a message; the shop's first icing color when none was picked.
             'message_color' => $message !== null ? ($validated['message_color'] ?? array_values(config('studio.message_colors'))[0]) : null,
             'quantity' => (int) $validated['quantity'],
-            'price' => round($unitPrice, 2),
+            'price' => $priced['price'],
         ]);
 
         return response()->json(['success' => true, 'count' => $cart->count()]);
@@ -97,13 +69,20 @@ class CartController extends Controller
         return redirect()->route('cart.index')->with('success', 'Cake removed from your cart.');
     }
 
-    public function placeOrder(PlaceOrderRequest $request, CartService $cart): RedirectResponse
+    public function placeOrder(PlaceOrderRequest $request, CartService $cart, PriceCakeItem $price): RedirectResponse
     {
-        $items = $cart->items();
-
-        if (empty($items)) {
+        if (empty($cart->items())) {
             return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
         }
+
+        // The shop may have changed while the cakes sat in the cart: check them all before ordering.
+        $problem = $this->recheck($cart, $price);
+
+        if ($problem !== null) {
+            return redirect()->route('cart.index')->withInput()->with('error', $problem);
+        }
+
+        $items = $cart->items();
 
         $validated = $request->validated();
         $total = $cart->total();
@@ -154,5 +133,52 @@ class CartController extends Controller
         return redirect()
             ->route('cake-studio.index')
             ->with('order_placed', ['id' => $order->id, 'total' => (float) $order->total, 'delivery_date' => $order->delivery_date?->format('D, M j')]);
+    }
+
+    /**
+     * Prices every cart item again from the database. A cake whose size, flavor or design was deleted
+     * or hidden is taken out; a changed price is updated. Returns what the customer must know, or null.
+     */
+    private function recheck(CartService $cart, PriceCakeItem $price): ?string
+    {
+        $removed = 0;
+        $repriced = 0;
+
+        foreach ($cart->items() as $item) {
+            $priced = $price->handle(
+                (int) ($item['size_id'] ?? 0),
+                array_map(fn (array $layer) => ['sponge_id' => $layer['sponge_id'] ?? null, 'cream_id' => $layer['cream_id'] ?? null], array_values($item['layers'])),
+                isset($item['design_id']) ? (int) $item['design_id'] : null,
+                ! empty($item['photo_image']),
+            );
+
+            if ($priced === null) {
+                $cart->remove($item['id']);
+                $removed++;
+
+                continue;
+            }
+
+            if ((float) $item['price'] !== $priced['price']) {
+                $repriced++;
+            }
+
+            $cart->update($item['id'], [
+                'size_label' => $priced['size']->label,
+                'layers' => $priced['layers'],
+                'price' => $priced['price'],
+            ]);
+        }
+
+        if ($removed > 0) {
+            return ($removed === 1 ? 'A cake in your cart is' : "{$removed} cakes in your cart are")
+                .' no longer available (a size, flavor or design was taken off the menu), so we removed it. Please check your cart and place the order again.';
+        }
+
+        if ($repriced > 0) {
+            return 'Some prices have changed since you added your cakes. Please check the new total and place the order again.';
+        }
+
+        return null;
     }
 }

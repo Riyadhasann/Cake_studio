@@ -35,6 +35,21 @@ class CartService
         session([$this->sessionKey => $items]);
     }
 
+    /**
+     * Changes some fields of one cake (e.g. its price after a recheck).
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function update(string $id, array $changes): void
+    {
+        $items = array_map(
+            fn (array $item) => ($item['id'] ?? null) === $id ? [...$item, ...$changes] : $item,
+            $this->items()
+        );
+
+        session([$this->sessionKey => $items]);
+    }
+
     /** @return list<array<string, mixed>> */
     public function items(): array
     {
