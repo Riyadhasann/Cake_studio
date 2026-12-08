@@ -47,16 +47,53 @@ class PublicUploads
      */
     public function storeAsWebp(UploadedFile $file, string $folder, int $quality = 85): string
     {
-        $size = @getimagesize((string) $file->getRealPath());
+        $webp = $this->webp((string) $file->getRealPath(), $quality);
+
+        if ($webp === null || ! in_array($folder, self::FOLDERS, true)) {
+            return $this->store($file, $folder);
+        }
+
+        return $this->storeContents($webp, $folder, 'webp');
+    }
+
+    /**
+     * Swaps a stored PNG or JPEG for a WebP copy in the same folder and deletes the old file. Returns the new
+     * path, or null when the file is not one of this app's uploads or can't be converted (it is then kept as is).
+     */
+    public function convertToWebp(string $path, int $quality = 85): ?string
+    {
+        $file = $this->file($path);
+        $folder = explode('/', $path)[1] ?? '';
+
+        if (! $file || ! str_starts_with($path, 'storage/') || ! in_array($folder, self::FOLDERS, true)) {
+            return null;
+        }
+
+        $webp = $this->webp($file, $quality);
+
+        if ($webp === null) {
+            return null;
+        }
+
+        $converted = $this->storeContents($webp, $folder, 'webp');
+        $this->delete($path);
+
+        return $converted;
+    }
+
+    /** A PNG or JPEG file as WebP bytes (transparency kept), or null when it is another type, very large, or can't be read. */
+    private function webp(string $file, int $quality): ?string
+    {
+        $size = @getimagesize($file);
         $convertible = function_exists('imagewebp')
             && $size !== false
             && in_array($size[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG], true)
             && $size[0] * $size[1] <= self::MAX_CONVERT_PIXELS;
 
-        $image = $convertible ? @imagecreatefromstring((string) $file->get()) : false;
+        $image = $convertible ? @imagecreatefromstring((string) file_get_contents($file)) : false;
 
         if ($image === false) {
-            return $this->store($file, $folder);
+            return null;
         }
 
         imagepalettetotruecolor($image);
@@ -68,14 +105,7 @@ class PublicUploads
         $webp = (string) ob_get_clean();
         imagedestroy($image);
 
-        if (! $written || $webp === '' || ! in_array($folder, self::FOLDERS, true)) {
-            return $this->store($file, $folder);
-        }
-
-        $path = $folder.'/'.Str::random(40).'.webp';
-        Storage::disk('public')->put($path, $webp);
-
-        return 'storage/'.$path;
+        return $written && $webp !== '' ? $webp : null;
     }
 
     /** Deletes a file this app stored. A path placed in public/ by hand is never touched. */

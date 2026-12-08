@@ -76,14 +76,19 @@ export function radiusForKg(kg) {
 export function createCakeViewer(container) {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // On sharp (2x) screens the extra pixels already smooth the edges: antialiasing there would only cost frames.
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const renderer = new THREE.WebGLRenderer({ antialias: pixelRatio < 1.5, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(pixelRatio);
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping; // keeps the flavors' real colors (ACES washes them out)
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    // The light and the cake stand still while the camera goes round, so the shadows are only drawn again when the
+    // cake (or its writing) changes: see castShadows().
+    renderer.shadowMap.autoUpdate = false;
     renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none;';
     container.appendChild(renderer.domElement);
 
@@ -217,15 +222,28 @@ export function createCakeViewer(container) {
         if (Math.abs(shift) > 0.001) camera.setViewOffset(w, h, 0, (shift * h) / 2, w, h);
     }
 
-    // Draw only while the viewer is on screen and the tab is visible.
+    // Draw only while the viewer is on screen and the tab is visible, and then only frames where something changed:
+    // the camera moved (a drag, the slow turn, a camera move) or the cake did (redraw()). A still cake costs nothing.
     let onScreen = true;
+    let dirty = true;
+    const redraw = () => { dirty = true; };
+    const castShadows = () => {
+        renderer.shadowMap.needsUpdate = true;
+        redraw();
+    };
     const tick = (now) => {
+        const tweening = Boolean(tween);
         stepTween(now);
-        controls.update();
+        const moved = controls.update();
+        if (!tweening && !moved && !dirty) return;
+        dirty = false;
         standOnTable();
         renderer.render(scene, camera);
     };
-    const updateLoop = () => renderer.setAnimationLoop(onScreen && !document.hidden ? tick : null);
+    const updateLoop = () => {
+        redraw();
+        renderer.setAnimationLoop(onScreen && !document.hidden ? tick : null);
+    };
     const visibility = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; updateLoop(); });
     visibility.observe(container);
     document.addEventListener('visibilitychange', updateLoop);
@@ -238,6 +256,7 @@ export function createCakeViewer(container) {
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.render(scene, camera); // resizing clears the canvas: draw again now, not a frame later (no flash)
+        redraw(); // and once more with the stand's foot put back on the table for the new shape
     };
     const resizer = new ResizeObserver(resize);
     resizer.observe(container);
@@ -251,12 +270,16 @@ export function createCakeViewer(container) {
     let shownShape = null; // everything render() was last given except the message, to tell a message-only change
     let writing = null; // the message on the plain cake's top
     let topOf = null; // { radius, y } of the plain cake's top, where the writing goes
+    let writeTimer = null;
 
     async function render(spec) {
         const token = ++renderToken;
+        clearTimeout(writeTimer);
         const shape = JSON.stringify({ ...spec, message: null });
         if (cake && shape === shownShape) {
-            await placeWriting(spec?.message, token); // only the message changed: keep the cake, rewrite its top
+            // Only the message changed: keep the cake and rewrite its top once typing pauses (every letter would
+            // otherwise paint a new 1024 px picture).
+            writeTimer = setTimeout(() => placeWriting(spec?.message, token), 180);
             return;
         }
         const layers = spec?.layers ?? [];
@@ -315,6 +338,7 @@ export function createCakeViewer(container) {
         const box = radius * 1.9;
         Object.assign(key.shadow.camera, { left: -box, right: box, top: box, bottom: -box, near: 1, far: 30 });
         key.shadow.camera.updateProjectionMatrix();
+        castShadows();
 
         // Frame the whole cake and its pedestal stand (built.foot is the bottom of the stand).
         // The narrower of the two view angles decides: the stage is taller than wide.
@@ -350,10 +374,12 @@ export function createCakeViewer(container) {
             cake?.remove(writing);
             disposeWriting(writing);
             writing = null;
+            castShadows();
         }
         if (!text || !cake) return;
         writing = makeWriting(text, message.color, topOf.radius, topOf.y, renderer.capabilities.getMaxAnisotropy());
         cake.add(writing);
+        castShadows();
     }
 
     function setView(name) {
@@ -376,6 +402,7 @@ export function createCakeViewer(container) {
     function dispose() {
         renderer.setAnimationLoop(null);
         clearTimeout(resumeTimer);
+        clearTimeout(writeTimer);
         visibility.disconnect();
         resizer.disconnect();
         document.removeEventListener('visibilitychange', updateLoop);

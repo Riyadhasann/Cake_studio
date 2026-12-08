@@ -162,7 +162,7 @@ test('replacing an SVG with a PNG deletes the SVG, and PNG uploads still work', 
     $this->post(route('admin.cake-visuals.update', ['sponge', $this->sponge->id]), ['image' => UploadedFile::fake()->image('layer.png', 1200, 255)])
         ->assertSessionHasNoErrors();
 
-    expect($this->sponge->fresh()->layer_image)->toEndWith('.png');
+    expect($this->sponge->fresh()->layer_image)->toEndWith('.webp');
     Storage::disk('public')->assertMissing(substr($svgPath, strlen('storage/')));
 });
 

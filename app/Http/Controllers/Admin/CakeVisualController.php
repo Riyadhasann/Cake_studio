@@ -43,10 +43,10 @@ class CakeVisualController extends Controller
         $this->uploads->delete($item->layer_image);
 
         // Saved as a path inside public/ (through the storage link), the same format the studio page already reads.
-        // An SVG is saved as cleaned, never as uploaded.
+        // An SVG is saved as cleaned, never as uploaded; a PNG or JPEG as WebP (a tenth of the size, transparency kept).
         $item->update(['layer_image' => $svg !== null
             ? $this->uploads->storeContents($svg, 'cake-layers', 'svg')
-            : $this->uploads->store($request->file('image'), 'cake-layers')]);
+            : $this->uploads->storeAsWebp($request->file('image'), 'cake-layers')]);
 
         return back()->with('success', "Image saved for {$item->name}.");
     }
