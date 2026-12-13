@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "app/Http/Controllers/Admin/SiteSettingsController.php": {
-    "mtime": 1796620606.7446022,
-    "seen": 1796622412.7669015,
-    "ast_hash": "f18e25751d1c16dfb2a4a6a1d2e4c38d",
+    "mtime": 1797160645.1192968,
+    "seen": 1797161514.5291975,
+    "ast_hash": "2ac48f1dbab6e0e1815e25062494da0a",
     "semantic_hash": ""
   },
   "app/Http/Requests/Admin/SaveFlavorRequest.php": {
@@ -1212,9 +1212,9 @@
     "semantic_hash": ""
   },
   "app/Services/SiteSettings.php": {
-    "mtime": 1796620607.9534729,
-    "seen": 1796622412.7670794,
-    "ast_hash": "2dc3db89138f862983af6f9fb4f3b3c7",
+    "mtime": 1797160645.1192968,
+    "seen": 1797161514.529391,
+    "ast_hash": "668873dfdc45f9c054fd6cd3863e8706",
     "semantic_hash": ""
   },
   "database/migrations/2026_10_27_100000_add_top_image_to_cake_designs_table.php": {
@@ -1236,9 +1236,9 @@
     "semantic_hash": ""
   },
   "resources/views/admin/settings/index.blade.php": {
-    "mtime": 1796636045.273539,
-    "seen": 1796636717.3109317,
-    "ast_hash": "709d26579f43749f4ed0fc916f7a1cd8",
+    "mtime": 1797160668.2568426,
+    "seen": 1797161514.5296865,
+    "ast_hash": "318a492ce87ccf15e0a639e066260798",
     "semantic_hash": ""
   },
   "resources/views/components/admin/alerts.blade.php": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "resources/views/shop/studio.blade.php": {
-    "mtime": 1796708479.9517865,
-    "seen": 1796709623.1929781,
-    "ast_hash": "4003a33e17cb6b7d8efbf77bab19d2e5",
+    "mtime": 1797160912.27013,
+    "seen": 1797161514.5298858,
+    "ast_hash": "b0cb90847e1c932ea5ac2a40c999c228",
     "semantic_hash": ""
   },
   "resources/views/shop/track.blade.php": {
@@ -1398,9 +1398,9 @@
     "semantic_hash": ""
   },
   "tests/Feature/Admin/AdminControlTest.php": {
-    "mtime": 1796636045.3071518,
-    "seen": 1796636717.3111584,
-    "ast_hash": "115f06d71d0b702f6efa61bffaa48be0",
+    "mtime": 1797160677.155969,
+    "seen": 1797161514.5299118,
+    "ast_hash": "b64449e97a3d7eb55661ba3fa75f5ad9",
     "semantic_hash": ""
   },
   "tests/Feature/Admin/SizeAdminTest.php": {
