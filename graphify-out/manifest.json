@@ -509,12 +509,6 @@
     "ast_hash": "e3cb29cde63691579c463a73ec07936c",
     "semantic_hash": "e3cb29cde63691579c463a73ec07936c"
   },
-  "resources/views/layouts/app/header.blade.php": {
-    "mtime": 1789964338.0,
-    "seen": 1791956208.1716282,
-    "ast_hash": "c2e6d2089ec9e98f9908ee7c90891227",
-    "semantic_hash": "c2e6d2089ec9e98f9908ee7c90891227"
-  },
   "resources/views/layouts/app/sidebar.blade.php": {
     "mtime": 1789964338.0,
     "seen": 1791956208.1716309,
@@ -527,23 +521,11 @@
     "ast_hash": "a92732657dc6dd116859a5e1c6a8d437",
     "semantic_hash": "a92732657dc6dd116859a5e1c6a8d437"
   },
-  "resources/views/layouts/auth/card.blade.php": {
-    "mtime": 1789964338.0,
-    "seen": 1791956208.1716354,
-    "ast_hash": "49a6f115b62ccdd657bd99c6708fd109",
-    "semantic_hash": "49a6f115b62ccdd657bd99c6708fd109"
-  },
   "resources/views/layouts/auth/simple.blade.php": {
     "mtime": 1789964338.0,
     "seen": 1791956208.171638,
     "ast_hash": "d92a2287cf92499f1cdb1913b76d3258",
     "semantic_hash": "d92a2287cf92499f1cdb1913b76d3258"
-  },
-  "resources/views/layouts/auth/split.blade.php": {
-    "mtime": 1789964338.0,
-    "seen": 1791956208.1716404,
-    "ast_hash": "9e78ec682c7fc5355f6434726dd2c480",
-    "semantic_hash": "9e78ec682c7fc5355f6434726dd2c480"
   },
   "resources/views/pages/auth/confirm-password.blade.php": {
     "mtime": 1790765802.029671,

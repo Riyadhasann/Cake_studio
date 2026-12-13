@@ -1,24 +1,24 @@
 # Graph Report - Cake_studio  (2026-12-13)
 
 ## Corpus Check
-- 253 files · ~100,132 words
+- 250 files · ~99,713 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: (none) 16, .css 2, .example 1)
 
 ## Summary
-- 1559 nodes · 2884 edges · 208 communities (59 shown, 149 thin omitted)
+- 1553 nodes · 2881 edges · 200 communities (58 shown, 142 thin omitted)
 - Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 200 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `633ae63b`
+- Built from commit: `929453c6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- SizeAdminTest.php
+- Cake3dTest.php
 - CakeSize
-- Illuminate\Database\Eloquent\Builder
+- CreamFlavor
 - CakeVariantRealismTest.php
 - package.json
 - UserFactory.php
@@ -51,8 +51,8 @@
 - 2026_10_11_100100_create_cake_customization_layers_table.php
 - 2026_10_14_100000_add_is_default_to_flavor_tables.php
 - ⚡two-factor-setup-modal.blade.php
-- Illuminate\Database\Eloquent\Relations\HasMany
-- GdImage
+- App\Models\Order
+- App\Services\PublicUploads
 - App\Http\Requests\Admin\UpdateCakeVariantRequest
 - PublicUploads
 - CakeVariantAdminTest.php
@@ -60,11 +60,10 @@
 - Apple Touch Icon (Laravel Logo)
 - Site Favicon (favicon.svg)
 - regenerateRecoveryCodes
-- header.blade.php
+- ProfileValidationRules
 - sidebar.blade.php
-- card.blade.php
 - simple.blade.php
-- split.blade.php
+- FortifyServiceProvider
 - ⚡appearance.blade.php
 - ⚡delete-user-form.blade.php
 - PhotoCakeTest.php
@@ -80,24 +79,21 @@
 - CakeDesignTest.php
 - PasswordValidationRules
 - Pest.php
-- StoreVariantBaseRequest
+- ApplyCakePhoto.php
 - cake-variants/edit.blade.php
 - CakePhotoTest.php
 - 2026_10_14_120000_add_weight_kg_to_cake_sizes_table.php
 - 2026_10_14_130000_create_cake_variants_table.php
 - AppServiceProvider.php
-- Illuminate\Http\UploadedFile
+- StoreCakeDesignFramesRequest
 - sizes/edit.blade.php
 - App\Models\CakeVariantSlot
 - sizes/index.blade.php
-- FlavorSurfaceController
 - 2026_10_06_100909_rename_total_price_to_total_on_orders_table.php
 - 2026_10_15_120000_add_base_image_to_cake_variants.php
 - DefaultCakePreviewTest.php
-- App\Models\CakeDesign
+- Illuminate\Http\UploadedFile
 - Illuminate\Support\Facades\Schema
-- UpdateFlavorSurfaceRequest
-- App\Services\Images\LayerStrips
 - Logout.php
 - App\Http\Requests\Admin\ReorderFlavorsRequest
 - SvgSanitizer
@@ -111,9 +107,7 @@
 - createCakeViewer
 - 2026_10_25_110100_add_cake_design_to_cake_customizations_table.php
 - 2026_10_25_130000_add_toppings_to_cake_designs_table.php
-- Cake3dTest.php
 - UpdateCakeDesignFitRequest
-- MessageColorTest.php
 - smoothstep
 - 2026_10_07_060906_add_delivery_details_to_orders_table.php
 - 2026_10_15_140000_drop_texture_image_from_flavor_tables.php
@@ -133,23 +127,18 @@
 - buildCake
 - 2026_10_28_100000_create_site_settings_table.php
 - App\Actions\Variants\SaveCakeVariant
-- admin.php
 - PolishTest.php
-- CakeStudioVariantPreviewTest.php
-- TopFaceFinder
-- CakeVisualController.php
+- Illuminate\Support\Facades\Storage
 - SiteSettings
-- App\Services\PublicUploads
 - bootstrap/app.php
 - App\Http\Middleware\EnsureUserIsAdmin
-- StoreVariantShadingRequest
 
 ## God Nodes (most connected - your core abstractions)
 1. `completeVariant()` - 36 edges
 2. `PublicUploads` - 33 edges
-3. `CartItem` - 24 edges
-4. `CartService` - 24 edges
-5. `User` - 24 edges
+3. `User` - 24 edges
+4. `CartItem` - 24 edges
+5. `CartService` - 24 edges
 6. `CakeVariant` - 22 edges
 7. `SvgSanitizer` - 20 edges
 8. `SiteSettings` - 19 edges
@@ -174,26 +163,34 @@
 ## Hyperedges (group relationships)
 - **CI Pipeline Setup and Check Flow** — _github_workflows_tests_actions_checkout, _github_workflows_tests_setup_php, _github_workflows_tests_setup_node, _github_workflows_tests_composer_setup, _github_workflows_tests_composer_ci_check [EXTRACTED 1.00]
 
-## Communities (208 total, 149 thin omitted)
+## Communities (200 total, 142 thin omitted)
+
+### Community 0 - "Cake3dTest.php"
+Cohesion: 0.07
+Nodes (14): {closure#10}(), useSizeInOrder(), {closure#2}(), {closure#3}(), {closure#4}(), gray(), savedImage(), sideLitPng() (+6 more)
 
 ### Community 1 - "CakeSize"
-Cohesion: 0.21
+Cohesion: 0.20
 Nodes (4): DeleteCakeSize, CakeSizeController, SaveCakeSizeRequest, CakeSize
 
-### Community 2 - "Illuminate\Database\Eloquent\Builder"
-Cohesion: 0.15
+### Community 2 - "CreamFlavor"
+Cohesion: 0.16
 Nodes (4): ReorderFlavors, CreamFlavor, FlavorVariantImage, SpongeFlavor
 
 ### Community 4 - "CakeVariantRealismTest.php"
-Cohesion: 0.11
-Nodes (19): {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#16}(), {closure#2}(), {closure#20}(), {closure#7}() (+11 more)
+Cohesion: 0.10
+Nodes (20): {closure#1}(), {closure#11}(), {closure#12}(), {closure#13}(), {closure#16}(), {closure#2}(), {closure#20}(), {closure#3}() (+12 more)
 
 ### Community 5 - "package.json"
 Cohesion: 0.05
 Nodes (35): dependencies, alpinejs, concurrently, @laravel/passkeys, laravel-vite-plugin, tailwindcss, @tailwindcss/vite, three (+27 more)
 
+### Community 7 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
+Cohesion: 0.16
+Nodes (3): CakeCustomization, {closure#2}(), CakeCustomizationLayer
+
 ### Community 8 - "CartItem"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (14): PriceCakeItem, RecheckCart, PlaceOrder, CartItem, CartController, CartService, {closure#1}(), {closure#2}() (+6 more)
 
 ### Community 10 - "scripts"
@@ -225,8 +222,8 @@ Cohesion: 0.15
 Nodes (3): {closure#1}(), {closure#1}(), {closure#1}()
 
 ### Community 17 - "App\Models\CreamFlavor"
-Cohesion: 0.15
-Nodes (3): DashboardController, FlavorController, {closure#3}()
+Cohesion: 0.16
+Nodes (4): CakeVisualController, {closure#1}(), DashboardController, FlavorController
 
 ### Community 18 - "⚡security.blade.php"
 Cohesion: 0.25
@@ -249,8 +246,8 @@ Cohesion: 0.40
 Nodes (5): extra, laravel, post-create-project, dont-discover, installer
 
 ### Community 26 - "completeVariant"
-Cohesion: 0.17
-Nodes (12): {closure#1}(), {closure#10}(), {closure#11}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}() (+4 more)
+Cohesion: 0.21
+Nodes (10): {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#8}() (+2 more)
 
 ### Community 28 - "viewer.js"
 Cohesion: 0.05
@@ -260,53 +257,57 @@ Nodes (38): create(), AUTO_ROTATE, averages, BUMP, CONTACT_SHADE, CREAM_BULGE, C
 Cohesion: 0.50
 Nodes (3): confirmTwoFactor, resetVerification, showVerificationIfNecessary
 
-### Community 37 - "Illuminate\Database\Eloquent\Relations\HasMany"
-Cohesion: 0.25
-Nodes (3): {closure#1}(), {closure#2}(), Order
+### Community 37 - "App\Models\Order"
+Cohesion: 0.19
+Nodes (4): {closure#1}(), {closure#2}(), OrderController, Order
 
-### Community 38 - "GdImage"
-Cohesion: 0.07
-Nodes (16): CakeFitter, Pixels, {closure#2}(), Silhouette, {closure#2}(), TopPainter, ToppingCutter, {closure#4}() (+8 more)
+### Community 38 - "App\Services\PublicUploads"
+Cohesion: 0.05
+Nodes (21): FlavorSurfaceController, CakeFitter, Pixels, {closure#2}(), Silhouette, {closure#2}(), TopPainter, ToppingCutter (+13 more)
 
 ### Community 40 - "App\Http\Requests\Admin\UpdateCakeVariantRequest"
-Cohesion: 0.27
-Nodes (5): {closure#1}(), {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}()
+Cohesion: 0.21
+Nodes (6): {closure#1}(), StoreVariantShadingRequest, {closure#1}(), {closure#2}(), {closure#1}(), {closure#1}()
 
 ### Community 41 - "PublicUploads"
-Cohesion: 0.14
-Nodes (4): {closure#1}(), PublicUploads, {closure#2}(), {closure#4}()
+Cohesion: 0.13
+Nodes (5): {closure#1}(), {closure#1}(), PublicUploads, {closure#2}(), {closure#4}()
 
 ### Community 43 - "CakeVariantAdminTest.php"
-Cohesion: 0.16
-Nodes (12): {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}(), {closure#16}(), {closure#2}(), {closure#4}() (+4 more)
+Cohesion: 0.13
+Nodes (14): {closure#11}(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}(), {closure#16}(), {closure#2}(), {closure#4}() (+6 more)
 
 ### Community 55 - "PhotoCakeTest.php"
 Cohesion: 0.18
 Nodes (10): {closure#12}(), {closure#13}(), {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#8}() (+2 more)
 
 ### Community 64 - "Illuminate\Foundation\Http\FormRequest"
-Cohesion: 0.14
-Nodes (3): SaveFlavorRequest, StoreCakeDesignFramesRequest, StoreVariantPhotoRequest
+Cohesion: 0.13
+Nodes (3): SaveFlavorRequest, StoreVariantPhotoRequest, UpdateFlavorSurfaceRequest
 
 ### Community 67 - "Illuminate\View\View"
-Cohesion: 0.12
-Nodes (4): {closure#2}(), OrderController, SiteSettingsController, OrderTrackingController
+Cohesion: 0.15
+Nodes (3): CakeStudioController, {closure#3}(), OrderTrackingController
 
 ### Community 80 - "CutFaceFinder"
-Cohesion: 0.19
-Nodes (4): ApplyCakePhoto, {closure#1}(), {closure#2}(), CutFaceFinder
+Cohesion: 0.22
+Nodes (3): {closure#1}(), {closure#2}(), CutFaceFinder
 
 ### Community 83 - "Illuminate\Http\RedirectResponse"
-Cohesion: 0.21
-Nodes (5): {closure#1}(), CakePhotoController, CakeVariantImageController, Controller, CakeVariant
+Cohesion: 0.20
+Nodes (4): CakeVariantImageController, SiteSettingsController, Controller, CakeVariant
 
 ### Community 104 - "CakeDesignTest.php"
-Cohesion: 0.16
-Nodes (12): bundledPhotoUpload(), cartPayload(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#15}(), {closure#17}(), {closure#5}() (+4 more)
+Cohesion: 0.18
+Nodes (10): cartPayload(), {closure#12}(), {closure#13}(), {closure#14}(), {closure#3}(), {closure#5}(), {closure#7}(), {closure#8}() (+2 more)
 
 ### Community 110 - "PasswordValidationRules"
-Cohesion: 0.16
-Nodes (4): CreateNewUser, ResetUserPassword, PasswordValidationRules, ProfileValidationRules
+Cohesion: 0.24
+Nodes (3): CreateNewUser, ResetUserPassword, PasswordValidationRules
+
+### Community 113 - "ApplyCakePhoto.php"
+Cohesion: 0.21
+Nodes (3): ApplyCakePhoto, CakePhotoController, StoreVariantBaseRequest
 
 ### Community 115 - "cake-variants/edit.blade.php"
 Cohesion: 0.33
@@ -316,37 +317,29 @@ Nodes (4): admin.cake-variants._base, admin.cake-variants._cut-face, admin.cake-
 Cohesion: 0.07
 Nodes (22): cakePhotoPng(), {closure#1}(), {closure#12}(), {closure#13}(), {closure#16}(), {closure#17}(), {closure#18}(), {closure#19}() (+14 more)
 
-### Community 119 - "AppServiceProvider.php"
-Cohesion: 0.17
-Nodes (3): AppServiceProvider, {closure#1}(), FortifyServiceProvider
-
-### Community 120 - "Illuminate\Http\UploadedFile"
-Cohesion: 0.17
-Nodes (5): {closure#1}(), {closure#2}(), {closure#3}(), {closure#6}(), {closure#3}()
-
 ### Community 122 - "App\Models\CakeVariantSlot"
-Cohesion: 0.15
-Nodes (4): {closure#3}(), CakeVariantSlot, {closure#4}(), {closure#26}()
+Cohesion: 0.16
+Nodes (3): CakeVariantSlot, {closure#4}(), {closure#26}()
 
 ### Community 134 - "DefaultCakePreviewTest.php"
-Cohesion: 0.08
-Nodes (8): CakePhotoSeeder, {closure#1}(), CakeSizeSeeder, CakeVariantSeeder, {closure#1}(), CreamFlavorSeeder, DatabaseSeeder, SpongeFlavorSeeder
+Cohesion: 0.09
+Nodes (6): CakeSizeSeeder, CakeVariantSeeder, {closure#1}(), CreamFlavorSeeder, DatabaseSeeder, SpongeFlavorSeeder
 
-### Community 135 - "App\Models\CakeDesign"
-Cohesion: 0.17
-Nodes (5): CakeDesignController, {closure#4}(), CakeDesign, {closure#3}(), {closure#4}()
+### Community 135 - "Illuminate\Http\UploadedFile"
+Cohesion: 0.10
+Nodes (10): CakeDesignController, {closure#1}(), {closure#2}(), {closure#3}(), {closure#4}(), CakeDesign, bundledPhotoUpload(), {closure#15}() (+2 more)
 
 ### Community 142 - "Illuminate\Support\Facades\Schema"
 Cohesion: 0.15
 Nodes (3): {closure#1}(), {closure#1}(), {closure#1}()
 
 ### Community 155 - "App\Models\CakeVariant"
-Cohesion: 0.22
-Nodes (4): CakeVariantController, {closure#1}(), {closure#2}(), {closure#1}()
+Cohesion: 0.15
+Nodes (6): {closure#1}(), CakeVariantController, {closure#1}(), {closure#2}(), {closure#3}(), {closure#1}()
 
 ### Community 156 - "CakeDrawings.php"
-Cohesion: 0.16
-Nodes (5): CakeDrawings, {closure#2}(), {closure#3}(), {closure#6}(), {closure#7}()
+Cohesion: 0.07
+Nodes (9): CakeDrawings, {closure#2}(), {closure#3}(), {closure#5}(), {closure#6}(), {closure#7}(), {closure#1}(), LayerStrips (+1 more)
 
 ### Community 157 - "2026_10_14_140000_add_photos_and_shading_to_cake_variants.php"
 Cohesion: 0.33
@@ -357,24 +350,20 @@ Cohesion: 0.67
 Nodes (4): patternTexture(), sharedMap(), sideMaterial(), topMaterial()
 
 ### Community 161 - "FortifyServiceProvider.php"
-Cohesion: 0.11
+Cohesion: 0.16
 Nodes (3): {closure#10}(), {closure#8}(), {closure#9}()
 
 ### Community 164 - "createCakeViewer"
 Cohesion: 0.22
 Nodes (14): createCakeViewer(), crossfade(), dispose(), moveCamera(), placeWriting(), render(), setView(), showFront() (+6 more)
 
-### Community 167 - "Cake3dTest.php"
-Cohesion: 0.19
-Nodes (6): {closure#2}(), {closure#3}(), {closure#4}(), gray(), savedImage(), sideLitPng()
-
-### Community 169 - "MessageColorTest.php"
-Cohesion: 0.42
-Nodes (6): {closure#3}(), {closure#4}(), {closure#5}(), {closure#6}(), messageCake(), placeMessageOrder()
-
 ### Community 171 - "smoothstep"
 Cohesion: 0.33
 Nodes (10): creamGeometry(), crumble(), fbm(), mottle(), noise(), rimGeometry(), shadeEdges(), smoothstep() (+2 more)
+
+### Community 175 - "Illuminate\Database\Eloquent\Model"
+Cohesion: 0.38
+Nodes (3): CakeDesignFrame, CakePart, SiteSetting
 
 ### Community 179 - "StorefrontTest.php"
 Cohesion: 0.32
@@ -400,37 +389,33 @@ Nodes (10): averageColor(), buildCake(), creamShape(), makeCrumbs(), makeRosette
 Cohesion: 0.18
 Nodes (3): {closure#10}(), {closure#3}(), {closure#5}()
 
-### Community 198 - "CakeStudioVariantPreviewTest.php"
-Cohesion: 0.20
+### Community 198 - "Illuminate\Support\Facades\Storage"
+Cohesion: 0.14
 Nodes (3): {closure#4}(), {closure#7}(), {closure#8}()
-
-### Community 200 - "CakeVisualController.php"
-Cohesion: 0.33
-Nodes (3): CakeVisualController, {closure#1}(), CakePart
 
 ### Community 204 - "bootstrap/app.php"
 Cohesion: 0.32
 Nodes (3): {closure#1}(), {closure#2}(), {closure#3}()
 
 ## Knowledge Gaps
-- **40 isolated node(s):** `admin.cake-variants._base`, `admin.cake-variants._cut-face`, `admin.cake-variants._realism`, `admin.sizes._fields`, `admin.sizes._fields` (+35 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 639 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **149 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **37 isolated node(s):** `admin.cake-variants._base`, `admin.cake-variants._cut-face`, `admin.cake-variants._realism`, `admin.sizes._fields`, `admin.sizes._fields` (+32 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 633 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **142 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `User` connect `App\Models\User` to `UserFactory.php`, `EmailVerificationTest.php`, `PasswordResetTest.php`, `Laravel\Fortify\Features`, `PasswordValidationRules`, `SecurityTest.php`?**
-  _High betweenness centrality (0.054) - this node is a cross-community bridge._
+- **Why does `User` connect `App\Models\User` to `UserFactory.php`, `EmailVerificationTest.php`, `Laravel\Fortify\Features`, `PasswordValidationRules`, `PasswordResetTest.php`, `ProfileValidationRules`, `TwoFactorChallengeTest.php`, `ProfileUpdateTest.php`, `SecurityTest.php`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
+- **Are the 34 inferred relationships involving `completeVariant()` (e.g. with `{closure#1}()` and `{closure#17}()`) actually correct?**
+  _`completeVariant()` has 34 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `admin.cake-variants._base`, `admin.cake-variants._cut-face`, `admin.cake-variants._realism` to the rest of the system?**
-  _40 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _37 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Cake3dTest.php` be split into smaller, more focused modules?**
+  _Cohesion score 0.07152496626180836 - nodes in this community are weakly interconnected._
+- **Why does `DesignPhotoReader` connect `App\Services\PublicUploads` to `CakeDesignTest.php`, `Illuminate\Http\UploadedFile`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **Should `CakeVariantRealismTest.php` be split into smaller, more focused modules?**
-  _Cohesion score 0.10606060606060606 - nodes in this community are weakly interconnected._
-- **Why does `CartService` connect `CartItem` to `CakeVariantRealismTest.php`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+  _Cohesion score 0.10160427807486631 - nodes in this community are weakly interconnected._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.052564102564102565 - nodes in this community are weakly interconnected._
-- **Why does `PublicUploads` connect `PublicUploads` to `Illuminate\View\View`, `CakeVisualController.php`, `SiteSettings`, `App\Services\PublicUploads`, `App\Models\CreamFlavor`, `Illuminate\Http\RedirectResponse`, `SvgLayerImageTest.php`, `CakeDrawings.php`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
-- **Should `CartItem` be split into smaller, more focused modules?**
-  _Cohesion score 0.07401129943502825 - nodes in this community are weakly interconnected._
