@@ -1,29 +1,6 @@
 <x-studio-layout :title="'Edit '.$variant->layers.'-layer shape'" :admin="true">
     <x-back-link :href="route('admin.cake-variants.index')" label="Back to Cake shapes" />
 
-    @php
-        // One row per slot, bottom layer first (the drawing order); values from a failed save win.
-        $slotRows = [];
-        foreach (range(1, $variant->layers) as $layerNo) {
-            foreach (\App\Models\CakeVariantSlot::TYPES as $type) {
-                $saved = $variant->slots->first(fn ($slot) => $slot->layer_no === $layerNo && $slot->type === $type);
-                $old = old("slots.$layerNo.$type", []);
-                $slotRows[] = [
-                    'layer' => $layerNo,
-                    'type' => $type,
-                    'mode' => $old['mode'] ?? 'path',
-                    'path' => $old['path'] ?? ($saved?->svg_path ?? ''),
-                    'x' => $old['x'] ?? '',
-                    'y' => $old['y'] ?? '',
-                    'width' => $old['width'] ?? '',
-                    'height' => $old['height'] ?? '',
-                    'radius' => $old['radius'] ?? '0',
-                ];
-            }
-        }
-        $problems = $variant->publishProblems();
-    @endphp
-
     <div class="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold sm:text-3xl">{{ $variant->layers }}-layer shape</h1>

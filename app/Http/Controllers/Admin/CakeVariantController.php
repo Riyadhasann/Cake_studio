@@ -6,6 +6,7 @@ use App\Actions\Variants\SaveCakeVariant;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateCakeVariantRequest;
 use App\Models\CakeVariant;
+use App\Models\CakeVariantSlot;
 use App\Models\CreamFlavor;
 use App\Models\SpongeFlavor;
 use App\Services\Images\SvgSanitizer;
@@ -100,6 +101,8 @@ class CakeVariantController extends Controller
 
         return view('admin.cake-variants.edit', [
             'variant' => $variant,
+            'slotRows' => $this->slotRows($variant),
+            'problems' => $variant->publishProblems(),
             'cutFace' => is_string($cutFace) ? json_decode($cutFace, true) : $cutFace,
             // Every flavor, so photos of flavors taken off the menu still show a name; the upload form lists active ones.
             'flavors' => [
@@ -142,5 +145,37 @@ class CakeVariantController extends Controller
         $variant->update(['is_published' => false]);
 
         return back()->with('success', "{$variant->layers}-layer drawing unpublished.");
+    }
+
+    /**
+     * The shape editor's rows: one per slot, bottom layer first (the drawing order). Values from a failed save win.
+     *
+     * @return list<array{layer: int, type: string, mode: mixed, path: mixed, x: mixed, y: mixed, width: mixed, height: mixed, radius: mixed}>
+     */
+    private function slotRows(CakeVariant $variant): array
+    {
+        $rows = [];
+
+        foreach (range(1, $variant->layers) as $layerNo) {
+            foreach (CakeVariantSlot::TYPES as $type) {
+                $saved = $variant->slots->first(fn (CakeVariantSlot $slot) => $slot->layer_no === $layerNo && $slot->type === $type);
+                /** @var array<string, mixed> $old */
+                $old = old("slots.$layerNo.$type", []);
+
+                $rows[] = [
+                    'layer' => $layerNo,
+                    'type' => $type,
+                    'mode' => $old['mode'] ?? 'path',
+                    'path' => $old['path'] ?? ($saved->svg_path ?? ''),
+                    'x' => $old['x'] ?? '',
+                    'y' => $old['y'] ?? '',
+                    'width' => $old['width'] ?? '',
+                    'height' => $old['height'] ?? '',
+                    'radius' => $old['radius'] ?? '0',
+                ];
+            }
+        }
+
+        return $rows;
     }
 }

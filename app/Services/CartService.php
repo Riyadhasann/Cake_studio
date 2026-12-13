@@ -8,6 +8,8 @@ class CartService
 {
     protected string $sessionKey = 'cake_cart';
 
+    public function __construct(private PublicUploads $uploads) {}
+
     /** @param  array<string, mixed>  $item */
     public function add(array $item): void
     {
@@ -24,7 +26,7 @@ class CartService
         $removed = collect($this->items())->firstWhere('id', $id);
 
         if (! empty($removed['photo_image'])) {
-            app(PublicUploads::class)->delete($removed['photo_image']);
+            $this->uploads->delete($removed['photo_image']);
         }
 
         $items = array_values(array_filter(
