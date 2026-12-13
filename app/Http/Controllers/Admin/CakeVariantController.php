@@ -28,6 +28,8 @@ class CakeVariantController extends Controller
         return view('admin.cake-variants.index', [
             'layerCounts' => $layerCounts,
             'variants' => $variants,
+            // Why each drawing can't be published yet (empty when it can), keyed by layer count.
+            'problems' => $variants->map(fn (CakeVariant $variant) => $variant->publishProblems()),
             // The layer counts the admin can still add, e.g. [5, 6, 7, 8]
             'addable' => array_values(array_diff(range(CakeVariant::MIN_LAYERS, CakeVariant::MAX_LAYERS), $layerCounts)),
         ]);

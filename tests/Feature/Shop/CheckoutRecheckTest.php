@@ -81,7 +81,7 @@ test('a changed price is updated and shown before the order is placed', function
 
     checkout()->assertRedirect(route('cart.index'))->assertSessionHas('error');
     expect(Order::count())->toBe(0)
-        ->and((float) app(CartService::class)->items()[0]['price'])->toBe(2200.0);
+        ->and((float) app(CartService::class)->items()[0]->price)->toBe(2200.0);
 
     // The customer has seen the new total: the second try goes through at today's price.
     checkout()->assertRedirect(route('cake-studio.index'));

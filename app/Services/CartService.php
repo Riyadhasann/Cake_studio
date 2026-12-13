@@ -2,75 +2,59 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Str;
+use App\Data\CartItem;
 
+/** The session cart (no database rows until checkout). Stores plain arrays; hands out CartItem objects. */
 class CartService
 {
     protected string $sessionKey = 'cake_cart';
 
     public function __construct(private PublicUploads $uploads) {}
 
-    /** @param  array<string, mixed>  $item */
-    public function add(array $item): void
+    public function add(CartItem $item): void
     {
-        $items = $this->items();
-        $item['id'] = (string) Str::uuid();
-        $items[] = $item;
-
-        session([$this->sessionKey => $items]);
+        $this->save([...$this->items(), $item]);
     }
 
     /** Removes one cake. A photo cake's picture goes with it: nothing else uses it until the order is placed. */
     public function remove(string $id): void
     {
-        $removed = collect($this->items())->firstWhere('id', $id);
+        $removed = collect($this->items())->first(fn (CartItem $item) => $item->id === $id);
 
-        if (! empty($removed['photo_image'])) {
-            $this->uploads->delete($removed['photo_image']);
+        if ($removed?->isPhotoCake()) {
+            $this->uploads->delete($removed->photoImage);
         }
 
-        $items = array_values(array_filter(
-            $this->items(),
-            fn (array $item) => ($item['id'] ?? null) !== $id
-        ));
-
-        session([$this->sessionKey => $items]);
+        $this->save(array_values(array_filter($this->items(), fn (CartItem $item) => $item->id !== $id)));
     }
 
-    /**
-     * Changes some fields of one cake (e.g. its price after a recheck).
-     *
-     * @param  array<string, mixed>  $changes
-     */
-    public function update(string $id, array $changes): void
+    /** Puts a changed cake (the same id) in place of the one in the cart, e.g. after a recheck. */
+    public function replace(CartItem $changed): void
     {
-        $items = array_map(
-            fn (array $item) => ($item['id'] ?? null) === $id ? [...$item, ...$changes] : $item,
-            $this->items()
-        );
-
-        session([$this->sessionKey => $items]);
+        $this->save(array_map(fn (CartItem $item) => $item->id === $changed->id ? $changed : $item, $this->items()));
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<CartItem> */
     public function items(): array
     {
-        return array_values(array_map(
-            fn (array $item) => $this->withLayers($item),
-            session($this->sessionKey, [])
-        ));
+        $stored = session($this->sessionKey, []);
+
+        return array_values(array_map(CartItem::fromSession(...), is_array($stored) ? array_filter($stored, is_array(...)) : []));
+    }
+
+    public function isEmpty(): bool
+    {
+        return $this->items() === [];
     }
 
     public function total(): float
     {
-        return round(collect($this->items())->sum(
-            fn (array $item) => $item['price'] * ($item['quantity'] ?? 1)
-        ), 2);
+        return round(array_sum(array_map(fn (CartItem $item) => $item->subtotal(), $this->items())), 2);
     }
 
     public function count(): int
     {
-        return (int) collect($this->items())->sum(fn (array $item) => $item['quantity'] ?? 1);
+        return array_sum(array_map(fn (CartItem $item) => $item->quantity, $this->items()));
     }
 
     public function clear(): void
@@ -78,24 +62,9 @@ class CartService
         session()->forget($this->sessionKey);
     }
 
-    /**
-     * A cart item saved before layers existed has one sponge and one cream. Treat it as one layer.
-     *
-     * @param  array<string, mixed>  $item
-     * @return array<string, mixed>
-     */
-    protected function withLayers(array $item): array
+    /** @param  list<CartItem>  $items */
+    private function save(array $items): void
     {
-        if (! isset($item['layers'])) {
-            $item['layers'] = [[
-                'position' => 1,
-                'sponge_id' => $item['sponge_id'] ?? null,
-                'sponge_name' => $item['sponge_name'] ?? '',
-                'cream_id' => $item['cream_id'] ?? null,
-                'cream_name' => $item['cream_name'] ?? '',
-            ]];
-        }
-
-        return $item;
+        session([$this->sessionKey => array_map(fn (CartItem $item) => $item->toSession(), $items)]);
     }
 }

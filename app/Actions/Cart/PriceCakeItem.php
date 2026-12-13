@@ -12,6 +12,8 @@ use App\Services\SiteSettings;
  * Prices one cake from the database: the size, each layer's sponge and cream, the design and a photo.
  * Used when a cake is added to the cart and again at checkout, so a cake whose size, flavor or design
  * was deleted or hidden meanwhile is caught, and the price is always today's.
+ *
+ * @phpstan-import-type CartLayer from \App\Data\CartItem
  */
 class PriceCakeItem
 {
@@ -19,7 +21,7 @@ class PriceCakeItem
 
     /**
      * @param  list<array{sponge_id: mixed, cream_id: mixed}>  $layers  bottom layer first
-     * @return array{size: CakeSize, design: ?CakeDesign, layers: list<array<string, mixed>>, price: float}|null null when something in the cake is no longer offered
+     * @return array{size: CakeSize, design: ?CakeDesign, layers: list<CartLayer>, price: float}|null null when something in the cake is no longer offered
      */
     public function handle(int $sizeId, array $layers, ?int $designId, bool $withPhoto): ?array
     {

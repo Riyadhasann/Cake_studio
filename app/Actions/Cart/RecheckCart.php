@@ -20,28 +20,24 @@ class RecheckCart
 
         foreach ($this->cart->items() as $item) {
             $priced = $this->price->handle(
-                (int) ($item['size_id'] ?? 0),
-                array_map(fn (array $layer) => ['sponge_id' => $layer['sponge_id'] ?? null, 'cream_id' => $layer['cream_id'] ?? null], array_values($item['layers'])),
-                isset($item['design_id']) ? (int) $item['design_id'] : null,
-                ! empty($item['photo_image']),
+                $item->sizeId,
+                array_map(fn (array $layer) => ['sponge_id' => $layer['sponge_id'], 'cream_id' => $layer['cream_id']], $item->layers),
+                $item->designId,
+                $item->isPhotoCake(),
             );
 
             if ($priced === null) {
-                $this->cart->remove($item['id']);
+                $this->cart->remove($item->id);
                 $removed++;
 
                 continue;
             }
 
-            if ((float) $item['price'] !== $priced['price']) {
+            if ($item->price !== $priced['price']) {
                 $repriced++;
             }
 
-            $this->cart->update($item['id'], [
-                'size_label' => $priced['size']->label,
-                'layers' => $priced['layers'],
-                'price' => $priced['price'],
-            ]);
+            $this->cart->replace($item->repriced($priced['size']->label, $priced['layers'], $priced['price']));
         }
 
         if ($removed > 0) {

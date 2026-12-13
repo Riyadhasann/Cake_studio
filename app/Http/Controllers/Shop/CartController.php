@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Shop;
 use App\Actions\Cart\PriceCakeItem;
 use App\Actions\Cart\RecheckCart;
 use App\Actions\Orders\PlaceOrder;
+use App\Data\CartItem;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Shop\PlaceOrderRequest;
 use App\Http\Requests\Shop\StoreCakeCustomizationRequest;
@@ -13,6 +14,7 @@ use App\Services\PublicUploads;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class CartController extends Controller
@@ -35,21 +37,22 @@ class CartController extends Controller
         $design = $priced['design'];
         $message = filled($validated['message'] ?? null) ? $validated['message'] : null;
 
-        $cart->add([
-            'size_id' => $priced['size']->id,
-            'size_label' => $priced['size']->label,
-            'design_id' => $design?->id,
-            'design_name' => $design?->name,
-            'design_image' => $design?->frames->first()?->image,
-            // A photo cake: the customer's picture is kept (as WebP when it can be).
-            'photo_image' => $isPhotoCake ? $uploads->storeAsWebp($photo, 'cake-orders', 90) : null,
-            'layers' => $priced['layers'],
-            'message' => $message,
+        $cart->add(new CartItem(
+            id: (string) Str::uuid(),
+            sizeId: $priced['size']->id,
+            sizeLabel: $priced['size']->label,
+            layers: $priced['layers'],
+            price: $priced['price'],
+            quantity: (int) $validated['quantity'],
+            message: $message,
             // Only kept with a message; the shop's first icing color when none was picked.
-            'message_color' => $message !== null ? ($validated['message_color'] ?? array_values(config('studio.message_colors'))[0]) : null,
-            'quantity' => (int) $validated['quantity'],
-            'price' => $priced['price'],
-        ]);
+            messageColor: $message !== null ? ($validated['message_color'] ?? array_values(config('studio.message_colors'))[0]) : null,
+            designId: $design?->id,
+            designName: $design?->name,
+            designImage: $design?->frames->first()?->image,
+            // A photo cake: the customer's picture is kept (as WebP when it can be).
+            photoImage: $isPhotoCake ? $uploads->storeAsWebp($photo, 'cake-orders', 90) : null,
+        ));
 
         return response()->json(['success' => true, 'count' => $cart->count()]);
     }
@@ -58,6 +61,7 @@ class CartController extends Controller
     {
         return view('shop.cart', [
             'items' => $cart->items(),
+            'count' => $cart->count(),
             'total' => $cart->total(),
         ]);
     }
@@ -71,7 +75,7 @@ class CartController extends Controller
 
     public function placeOrder(PlaceOrderRequest $request, CartService $cart, RecheckCart $recheck, PlaceOrder $placeOrder): RedirectResponse
     {
-        if (empty($cart->items())) {
+        if ($cart->isEmpty()) {
             return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
         }
 

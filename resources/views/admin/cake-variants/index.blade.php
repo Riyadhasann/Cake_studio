@@ -24,7 +24,7 @@
                     <tr class="align-top">
                         <td class="px-5 py-4 font-display text-lg font-medium">{{ $layers }} layers</td>
                         @if ($variant)
-                            @php $problems = $variant->publishProblems(); @endphp
+                            @php $variantProblems = $problems[$layers]; @endphp
                             <td class="px-5 py-4">
                                 @if ($variant->base_image)
                                     <img src="{{ asset($variant->base_image) }}" alt="" class="h-12 rounded-lg border border-line">
@@ -39,9 +39,9 @@
                                 @else
                                     <span class="rounded-full bg-petal px-3 py-1 text-xs text-ink/80">Draft</span>
                                 @endif
-                                @if ($problems)
+                                @if ($variantProblems)
                                     <ul class="mt-2 max-w-xs list-inside list-disc text-xs text-clay">
-                                        @foreach ($problems as $problem)
+                                        @foreach ($variantProblems as $problem)
                                             <li>{{ $problem }}</li>
                                         @endforeach
                                     </ul>
@@ -50,7 +50,7 @@
                             <td class="px-5 py-4">
                                 <div class="flex flex-wrap items-center gap-4">
                                     <a href="{{ route('admin.cake-variants.edit', $variant) }}" class="btn-outline btn-sm">Adjust</a>
-                                    @include('admin.cake-variants._publish', ['variant' => $variant, 'problems' => $problems])
+                                    @include('admin.cake-variants._publish', ['variant' => $variant, 'problems' => $variantProblems])
                                     @if ($variant->isExtra())
                                         <form action="{{ route('admin.cake-variants.destroy', $variant) }}" method="POST"
                                               onsubmit="return confirm('Remove {{ $layers }} layers? Customers can no longer pick it. Orders already placed keep their layers.')">

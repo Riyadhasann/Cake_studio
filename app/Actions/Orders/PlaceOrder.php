@@ -34,28 +34,27 @@ class PlaceOrder
             ]);
 
             foreach ($items as $item) {
-                $first = $item['layers'][0];
+                $first = $item->layers[0];
 
                 $customization = $order->cakeCustomizations()->create([
-                    'cake_size_id' => $item['size_id'],
+                    'cake_size_id' => $item->sizeId,
                     // The original single-flavor columns mirror layer 1. The layers table is the source of truth.
                     'sponge_flavor_id' => $first['sponge_id'],
                     'cream_flavor_id' => $first['cream_id'],
-                    'message' => $item['message'],
-                    'message_color' => $item['message_color'] ?? null, // cart items added before colors existed have none
-                    'quantity' => $item['quantity'] ?? 1,
-                    'price' => $item['price'],
-                    // Cart items added before designs existed have none.
-                    'cake_design_id' => $item['design_id'] ?? null,
-                    'design_name' => $item['design_name'] ?? null,
-                    'photo_image' => $item['photo_image'] ?? null,
+                    'message' => $item->message,
+                    'message_color' => $item->messageColor,
+                    'quantity' => $item->quantity,
+                    'price' => $item->price,
+                    'cake_design_id' => $item->designId,
+                    'design_name' => $item->designName,
+                    'photo_image' => $item->photoImage,
                 ]);
 
                 $customization->layers()->createMany(array_map(fn (array $layer) => [
                     'position' => $layer['position'],
                     'sponge_flavor_id' => $layer['sponge_id'],
                     'cream_flavor_id' => $layer['cream_id'],
-                ], $item['layers']));
+                ], $item->layers));
             }
 
             return $order;

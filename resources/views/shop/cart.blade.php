@@ -1,6 +1,6 @@
 <x-studio-layout title="Your Cart" :step="2" description="Review your cakes and add your delivery details.">
     @php
-        $cakeCount = collect($items)->sum(fn ($item) => $item['quantity'] ?? 1);
+        $cakeCount = $count;
         // Invalid fields get a red border and point at their message
         $invalid = fn (string $field) => $errors->has($field) ? 'aria-invalid=true aria-describedby='.$field.'-error' : '';
     @endphp
@@ -56,35 +56,35 @@
                     <ul class="divide-y divide-line">
                         @foreach ($items as $item)
                             @php
-                                $qty = $item['quantity'] ?? 1;
-                                $layerCount = count($item['layers']);
+                                $qty = $item->quantity;
+                                $layerCount = count($item->layers);
                             @endphp
                             <li class="flex gap-3 p-4">
-                                <x-cake.thumb :layers="$item['layers']" :image="$item['design_image'] ?? null" :photo="$item['photo_image'] ?? null" class="size-16" />
+                                <x-cake.thumb :layers="$item->layers" :image="$item->designImage" :photo="$item->photoImage" class="size-16" />
 
                                 <div class="min-w-0 flex-1">
                                     <div class="flex items-start justify-between gap-4">
                                         <div class="min-w-0">
-                                            <p class="text-base font-bold leading-snug">{{ $item['size_label'] }} cake</p>
+                                            <p class="text-base font-bold leading-snug">{{ $item->sizeLabel }} cake</p>
                                             <p class="mt-1 flex flex-wrap gap-1.5">
                                                 <span class="chip">{{ $layerCount }} {{ str('layer')->plural($layerCount) }}</span>
-                                                <span class="chip">{{ ! empty($item['photo_image']) ? 'Photo cake' : ($item['design_name'] ?? 'Plain') }}</span>
+                                                <span class="chip">{{ $item->kind() }}</span>
                                                 @if ($qty > 1)
                                                     <span class="chip border-brand/20 bg-brand-soft text-brand-dark">&times; {{ $qty }}</span>
                                                 @endif
                                             </p>
                                         </div>
-                                        <p class="shrink-0 text-right text-base font-extrabold">৳{{ number_format($item['price'] * $qty, 2) }}</p>
+                                        <p class="shrink-0 text-right text-base font-extrabold">৳{{ number_format($item->subtotal(), 2) }}</p>
                                     </div>
 
-                                    <x-cake.layer-list :layers="$item['layers']" class="mt-2 space-y-0.5" />
-                                    @if (! empty($item['message']))
-                                        <p class="mt-2 text-sm text-ink/80"><span class="font-semibold text-ink">Message:</span> <x-order.message :message="$item['message']" :color="$item['message_color'] ?? null" /></p>
+                                    <x-cake.layer-list :layers="$item->layers" class="mt-2 space-y-0.5" />
+                                    @if ($item->message !== null)
+                                        <p class="mt-2 text-sm text-ink/80"><span class="font-semibold text-ink">Message:</span> <x-order.message :message="$item->message" :color="$item->messageColor" /></p>
                                     @endif
 
                                     <div class="mt-2 flex items-center justify-between gap-4 text-sm">
-                                        <span class="text-ink/70">{{ $qty }} &times; ৳{{ number_format($item['price'], 2) }}</span>
-                                        <form action="{{ route('cart.remove', $item['id']) }}" method="POST"
+                                        <span class="text-ink/70">{{ $qty }} &times; ৳{{ number_format($item->price, 2) }}</span>
+                                        <form action="{{ route('cart.remove', $item->id) }}" method="POST"
                                               onsubmit="return confirm('Remove this cake from your cart?')">
                                             @csrf
                                             @method('DELETE')
@@ -159,10 +159,10 @@
 
                     <dl class="mt-3 space-y-2 text-sm">
                         @foreach ($items as $item)
-                            @php $qty = $item['quantity'] ?? 1; @endphp
+                            @php $qty = $item->quantity; @endphp
                             <div class="flex justify-between gap-4">
-                                <dt class="text-ink/80">{{ $qty }} &times; {{ $item['size_label'] }} cake{{ ! empty($item['photo_image']) ? ', photo cake' : (! empty($item['design_name']) ? ', '.$item['design_name'] : '') }}</dt>
-                                <dd class="shrink-0 font-semibold">৳{{ number_format($item['price'] * $qty, 2) }}</dd>
+                                <dt class="text-ink/80">{{ $qty }} &times; {{ $item->sizeLabel }} cake{{ $item->isPhotoCake() ? ', photo cake' : ($item->designName !== null ? ', '.$item->designName : '') }}</dt>
+                                <dd class="shrink-0 font-semibold">৳{{ number_format($item->subtotal(), 2) }}</dd>
                             </div>
                         @endforeach
                     </dl>
