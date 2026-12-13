@@ -50,6 +50,26 @@
                 </div>
 
                 <div class="border-t border-line pt-4">
+                    <h3 class="text-sm font-bold">Design page description</h3>
+                    <p class="mt-0.5 text-xs text-text-secondary">The "Description" part under the cake builder. Each new line in a box starts a new line on the page. Leave a box empty to keep the original words.</p>
+                </div>
+                @foreach ([
+                    'about_title' => ['Title', 80, 1],
+                    'about_highlight' => ['Highlighted lines (bold, green)', 300, 2],
+                    'about_text' => ['Text', 1500, 4],
+                    'about_note' => ['Note at the end', 400, 2],
+                ] as $key => [$label, $max, $rows])
+                    <div>
+                        <label for="{{ $key }}" class="label">{{ $label }}</label>
+                        @if ($rows === 1)
+                            <input id="{{ $key }}" name="{{ $key }}" value="{{ old($key, $settings->has($key) ? $settings->get($key) : '') }}" maxlength="{{ $max }}" class="field" placeholder="{{ $settings->get($key) }}">
+                        @else
+                            <textarea id="{{ $key }}" name="{{ $key }}" rows="{{ $rows }}" maxlength="{{ $max }}" class="field" placeholder="{{ $settings->get($key) }}">{{ old($key, $settings->has($key) ? $settings->get($key) : '') }}</textarea>
+                        @endif
+                    </div>
+                @endforeach
+
+                <div class="border-t border-line pt-4">
                     <h3 class="text-sm font-bold">Photo cake</h3>
                     <p class="mt-0.5 text-xs text-text-secondary">Customers can upload their own picture to print on the cake's top.</p>
                 </div>

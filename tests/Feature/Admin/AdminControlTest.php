@@ -74,6 +74,31 @@ test('an empty heading text keeps the original one with the layer counts', funct
     $this->get(route('cake-studio.index'))->assertSee('Stack 2 to 4 layers');
 });
 
+test('the design page shows the description, with the original words until the admin changes them', function () {
+    $this->get(route('cake-studio.index'))
+        ->assertOk()
+        ->assertSee('Description')
+        ->assertSee('Digital Cake Studio')
+        ->assertSee('Make Your Own Cake!!!')
+        ->assertSee('We are FIRST in Bangladesh')
+        ->assertSee('N.B. : Taste may vary');
+
+    $this->actingAs($this->admin)->put(route('admin.settings.update'), [
+        'name' => 'Cake Studio',
+        'about_title' => 'Our studio',
+        'about_highlight' => "Bake it your way\nLayer by layer",
+        'about_text' => 'Every <b>layer</b> is yours.',
+        'about_note' => 'Allow two days for baking.',
+    ])->assertSessionHasNoErrors();
+
+    $this->get(route('cake-studio.index'))
+        ->assertSee('Our studio')
+        ->assertSee('Bake it your way<br />', false)
+        ->assertSee('Every &lt;b&gt;layer&lt;/b&gt; is yours.', false)
+        ->assertSee('Allow two days for baking.')
+        ->assertDontSee('Digital Cake Studio');
+});
+
 test('a bad phone number or email is refused', function () {
     $this->actingAs($this->admin)
         ->put(route('admin.settings.update'), ['name' => 'Shop', 'phone' => 'call me', 'email' => 'nope'])

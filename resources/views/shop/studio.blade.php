@@ -438,6 +438,27 @@
             </div>
         </div>
 
+        {{-- Description: what the studio is, under a tab heading as on the bakery's product pages; the admin sets the words on "Shop & pictures" --}}
+        <section class="mt-12" aria-labelledby="about-tab" data-reveal>
+            <div class="flex justify-center border-b border-line">
+                <h2 id="about-tab" class="-mb-px border-b-[3px] border-primary px-6 pb-2 text-lg font-bold text-ink">Description</h2>
+            </div>
+            <div class="mt-8">
+                <h3 class="heading text-2xl underline decoration-2 underline-offset-4 sm:text-3xl">{{ $site->get('about_title') }}</h3>
+                <div class="mt-4 pl-4 sm:pl-6">
+                    @if ($site->get('about_highlight'))
+                        <p class="font-bold text-deep">{!! nl2br(e($site->get('about_highlight'))) !!}</p>
+                    @endif
+                    @if ($site->get('about_text'))
+                        <p class="text-text">{!! nl2br(e($site->get('about_text'))) !!}</p>
+                    @endif
+                    @if ($site->get('about_note'))
+                        <p class="mt-6 text-text">{{ $site->get('about_note') }}</p>
+                    @endif
+                </div>
+            </div>
+        </section>
+
         {{-- Phones: the price and the cart button stay at the bottom of the screen --}}
         <div class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-8px_24px_-10px_color-mix(in_srgb,var(--color-text)_30%,transparent)] backdrop-blur md:hidden">
             <p x-show="errorMessage" x-text="errorMessage" x-cloak role="alert" class="mb-2 text-sm font-medium text-clay"></p>

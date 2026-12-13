@@ -49,6 +49,10 @@ class SiteSettingsController extends Controller
             'email' => ['nullable', 'email', 'max:120'],
             'hero_title' => ['nullable', 'string', 'max:80'],
             'hero_text' => ['nullable', 'string', 'max:400'],
+            'about_title' => ['nullable', 'string', 'max:80'],
+            'about_highlight' => ['nullable', 'string', 'max:300'],
+            'about_text' => ['nullable', 'string', 'max:1500'],
+            'about_note' => ['nullable', 'string', 'max:400'],
             'photo_cake_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [
             'phone.regex' => 'The phone number may only have digits, spaces and + - ( ).',

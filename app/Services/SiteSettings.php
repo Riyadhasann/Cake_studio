@@ -20,6 +20,18 @@ class SiteSettings
         'email' => 'Email',
         'hero_title' => 'Heading on the design page',
         'hero_text' => 'Text under the heading',
+        'about_title' => 'Description title',
+        'about_highlight' => 'Description highlight',
+        'about_text' => 'Description text',
+        'about_note' => 'Description note',
+    ];
+
+    /** The design page's description, used until the admin writes their own. */
+    public const ABOUT_DEFAULTS = [
+        'about_title' => 'Digital Cake Studio',
+        'about_highlight' => "Make Your Own Cake!!!\nWouldn’t it be a great fun?",
+        'about_text' => "Choose the filling, flavor, size, shape, color, topping and lettering yourself and surprise your loved ones!\nYou can add images of your choice on the cake too!!\nWe are FIRST in Bangladesh to offer this fabulous feature for our clients.",
+        'about_note' => 'N.B. : Taste may vary as customers are choosing different flavors of cream and sponge in different layers.',
     ];
 
     /** The pictures the admin can replace. */
@@ -48,6 +60,7 @@ class SiteSettings
             'tagline' => (string) config('studio.tagline'),
             'phone', 'email' => config("studio.{$key}"),
             'hero_title' => 'Design your cake',
+            'about_title', 'about_highlight', 'about_text', 'about_note' => self::ABOUT_DEFAULTS[$key],
             default => null,
         };
     }
