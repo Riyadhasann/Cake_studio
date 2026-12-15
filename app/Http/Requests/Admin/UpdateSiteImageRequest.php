@@ -80,6 +80,11 @@ class UpdateSiteImageRequest extends FormRequest
 
         $start = (string) @file_get_contents((string) $file->getRealPath(), length: 1024);
 
+        // A real PNG, JPG or WebP (by its first bytes) is never an SVG, even when its metadata carries SVG text.
+        if (str_starts_with($start, "\x89PNG") || str_starts_with($start, "\xFF\xD8\xFF") || (str_starts_with($start, 'RIFF') && substr($start, 8, 4) === 'WEBP')) {
+            return false;
+        }
+
         return preg_match('/<svg[\s>]/i', $start) === 1;
     }
 

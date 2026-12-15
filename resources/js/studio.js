@@ -92,5 +92,36 @@ if (document.documentElement.classList.contains('js-motion')) {
     }
 }
 
+// x-admin.file-drop: names the picked files, takes dropped ones, and with auto sends the form straight away.
+window.fileDrop = (auto) => ({
+    over: false,
+    busy: false,
+    names: '',
+    drop(event) {
+        this.over = false;
+        const files = event.dataTransfer?.files;
+        if (!files?.length) return;
+        const input = this.$refs.input;
+        if (!input.multiple && files.length > 1) {
+            const one = new DataTransfer();
+            one.items.add(files[0]);
+            input.files = one.files;
+        } else {
+            input.files = files;
+        }
+        this.picked();
+    },
+    picked() {
+        const files = [...this.$refs.input.files];
+        this.names = files.length > 2 ? files.length + ' photos' : files.map((file) => file.name).join(', ');
+        if (auto && files.length) {
+            const form = this.$refs.input.form;
+            if (!form.reportValidity()) return;
+            this.busy = true;
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+        }
+    },
+});
+
 window.Alpine = Alpine;
 Alpine.start();

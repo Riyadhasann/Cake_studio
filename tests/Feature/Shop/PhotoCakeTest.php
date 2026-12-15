@@ -140,12 +140,12 @@ test('the admin sets the photo cake price', function () {
     $admin = User::factory()->create();
     $admin->forceFill(['is_admin' => true])->save();
 
-    $this->actingAs($admin)->put(route('admin.settings.update'), ['name' => 'Cake Studio', 'photo_cake_price' => '250'])
+    $this->actingAs($admin)->put(route('admin.sizes.photo-cake-price'), ['photo_cake_price' => '250'])
         ->assertSessionHasNoErrors();
 
     expect(app(SiteSettings::class)->photoCakePrice())->toEqual(250.0);
 
-    $this->actingAs($admin)->put(route('admin.settings.update'), ['name' => 'Cake Studio', 'photo_cake_price' => '-5'])
+    $this->actingAs($admin)->put(route('admin.sizes.photo-cake-price'), ['photo_cake_price' => '-5'])
         ->assertSessionHasErrors('photo_cake_price');
 });
 

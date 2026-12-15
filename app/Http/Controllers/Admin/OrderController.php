@@ -13,17 +13,49 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
-    public function index(): View
+    /** The tabs, by status; "waiting" are the pending orders, soonest delivery first. */
+    public const TABS = ['waiting' => 'pending', 'delivered' => 'delivered', 'cancelled' => 'cancelled', 'all' => null];
+
+    public function index(Request $request): View
     {
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? (string) $request->query('tab') : 'waiting';
+        $search = trim((string) $request->query('q'));
+
         $orders = Order::with(
             'cakeCustomizations.cakeSize',
             'cakeCustomizations.layers.spongeFlavor',
             'cakeCustomizations.layers.creamFlavor'
         )
-            ->oldest()
-            ->get();
+            ->when(self::TABS[$tab], fn ($query, string $status) => $query->where('status', $status))
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $number = ltrim($search, '#');
+                    if (ctype_digit($number)) {
+                        $query->where('id', (int) $number)->orWhere('customer_phone', 'like', "%{$number}%");
+                    } else {
+                        $query->where('customer_name', 'like', "%{$search}%")->orWhere('customer_phone', 'like', "%{$search}%");
+                    }
+                });
+            })
+            ->when($tab === 'waiting',
+                fn ($query) => $query->orderByRaw('delivery_date is null')->orderBy('delivery_date')->orderBy('id'),
+                fn ($query) => $query->latest('id'))
+            ->paginate(20)
+            ->withQueryString();
 
-        return view('admin.orders.index', ['orders' => $orders]);
+        $counts = Order::selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return view('admin.orders.index', [
+            'orders' => $orders,
+            'tab' => $tab,
+            'search' => $search,
+            'counts' => [
+                'waiting' => (int) ($counts['pending'] ?? 0),
+                'delivered' => (int) ($counts['delivered'] ?? 0),
+                'cancelled' => (int) ($counts['cancelled'] ?? 0),
+                'all' => (int) $counts->sum(),
+            ],
+        ]);
     }
 
     public function deliver(Order $order): RedirectResponse

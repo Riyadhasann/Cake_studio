@@ -1,7 +1,4 @@
 {{-- The cake photo under $variant's shapes: the whole cake with an empty cut face that the flavors fill. --}}
-@php
-    $fileInput = 'w-full text-sm text-ink/90 file:mr-3 file:rounded-full file:border-0 file:bg-petal file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand-soft';
-@endphp
 
 <section class="panel mt-5 grid gap-4 p-4 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
     <div>
@@ -25,8 +22,7 @@
 
         <form action="{{ route('admin.cake-variants.base.update', $variant) }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-3">
             @csrf
-            <label for="base" class="sr-only">Cake photo</label>
-            <input id="base" type="file" name="base" accept="image/png,image/jpeg,image/webp" required class="{{ $fileInput }}">
+            <x-admin.file-drop id="base" name="base" required text="Drop the cake photo here, or click to choose" />
             <label class="flex items-center gap-2 text-sm text-ink/90">
                 <input type="hidden" name="all_layers" value="0">
                 <input type="checkbox" name="all_layers" value="1" checked class="accent-brand">

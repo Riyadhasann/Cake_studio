@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Services\Images\DesignPhoto\ToppingShapes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** A finished cake design customers can pick: its name, extra price and photos (one, or a full turn for 360°). */
+/**
+ * A finished cake design customers can pick: its name, extra price and photos: the sides (one, or a full turn for
+ * 360°, the cover first) and optionally one straight down onto the top. The 3D cake is built from them.
+ */
 class CakeDesign extends Model
 {
     /**
@@ -24,7 +28,16 @@ class CakeDesign extends Model
         'fit',
         'toppings',
         'top_image',
+        'top_photo',
+        'top_fit',
     ];
+
+    /**
+     * Where the cake's round top sits in the top photo when nobody measured it: its middle (x as a share of the
+     * photo's width, y of its height), its radius (r, a share of the width) and how far (turn, degrees clockwise) the
+     * photo must be turned so the cake's front, the side the cover photo shows, is at the bottom.
+     */
+    public const DEFAULT_TOP_FIT = ['x' => 0.5, 'y' => 0.5, 'r' => 0.45, 'turn' => 0.0];
 
     protected $casts = [
         'extra_price' => 'decimal:2',
@@ -32,28 +45,51 @@ class CakeDesign extends Model
         'sort_order' => 'integer',
         'fit' => 'array',
         'toppings' => 'array',
+        'top_fit' => 'array',
     ];
 
     /**
-     * The toppings stood on the 3D cake's top: [image (path inside public/), count, ring, size, angle]. Cut out of
-     * the cover photo by DesignPhotoReader (count 1 each); ring: how far from the middle (0 middle, 0.95 the edge),
-     * size: width as a share of the radius, angle: degrees round from the front.
+     * The saved top-photo fit, with the usual place for anything not saved.
      *
-     * @return list<array{image: string, count: int, ring: float, size: float, angle: float}>
+     * @return array<string, float>
+     */
+    public function topFitOrDefault(): array
+    {
+        $fit = array_intersect_key(is_array($this->top_fit) ? $this->top_fit : [], self::DEFAULT_TOP_FIT);
+
+        return array_map(floatval(...), [...self::DEFAULT_TOP_FIT, ...$fit]);
+    }
+
+    /**
+     * The toppings on the 3D cake's top: [image (path inside public/, or null), count, ring, size, angle, kind, color].
+     * Found by DesignPhotoReader in the cover photo (cut out, count 1 each) or on the top photo (no picture); ring: how
+     * far from the middle (0 middle, 0.95 the edge), size: width as a share of the radius, angle: degrees round from
+     * the front. kind (ToppingShapes::KINDS) says which 3D shape models it, in color; 'cutout' stands the picture up.
+     *
+     * @return list<array{image: ?string, count: int, ring: float, size: float, angle: float, kind: string, color: string}>
      */
     public function toppingList(): array
     {
         $list = [];
         foreach (is_array($this->toppings) ? $this->toppings : [] as $topping) {
-            if (is_array($topping) && is_string($topping['image'] ?? null)) {
-                $list[] = [
-                    'image' => $topping['image'],
-                    'count' => (int) ($topping['count'] ?? 1),
-                    'ring' => (float) ($topping['ring'] ?? 0),
-                    'size' => (float) ($topping['size'] ?? 0.3),
-                    'angle' => (float) ($topping['angle'] ?? 0),
-                ];
+            if (! is_array($topping)) {
+                continue;
             }
+            $image = is_string($topping['image'] ?? null) ? $topping['image'] : null;
+            $kind = in_array($topping['kind'] ?? null, ToppingShapes::KINDS, true) ? $topping['kind'] : 'cutout';
+            // A picture-less topping can't be stood up as a picture.
+            if ($image === null && $kind === 'cutout') {
+                continue;
+            }
+            $list[] = [
+                'image' => $image,
+                'count' => (int) ($topping['count'] ?? 1),
+                'ring' => (float) ($topping['ring'] ?? 0),
+                'size' => (float) ($topping['size'] ?? 0.3),
+                'angle' => (float) ($topping['angle'] ?? 0),
+                'kind' => $kind,
+                'color' => is_string($topping['color'] ?? null) && preg_match('/^#[0-9a-f]{6}$/i', $topping['color']) ? $topping['color'] : '#f4ead8',
+            ];
         }
 
         return $list;

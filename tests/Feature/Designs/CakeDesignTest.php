@@ -6,6 +6,7 @@ use App\Models\CakeSize;
 use App\Models\CreamFlavor;
 use App\Models\SpongeFlavor;
 use App\Models\User;
+use App\Services\Images\DesignPhoto\ToppingShapes;
 use App\Services\Images\DesignPhotoReader;
 use Database\Seeders\CakeDesignSeeder;
 use Illuminate\Http\UploadedFile;
@@ -78,6 +79,9 @@ test('the design page offers active designs that have a photo, with every photo 
         'fit' => CakeDesign::DEFAULT_FIT,
         'toppings' => [],
         'top_image' => null,
+        // No top photo: the top is read from the cover
+        'top_photo' => null,
+        'top_fit' => CakeDesign::DEFAULT_TOP_FIT,
     ]]);
 });
 
@@ -87,7 +91,7 @@ test('admin fits a design photo for the 3D cake, which the design page then uses
 
     $this->actingAs($this->admin)
         ->put(route('admin.designs.fit', $design), $fit)
-        ->assertRedirect(route('admin.designs.index'))
+        ->assertRedirectContains('/admin/designs/')
         ->assertSessionHasNoErrors();
 
     expect($design->fresh()->fitOrDefault())->toEqual($fit)
@@ -144,7 +148,7 @@ test('admin adds a design with photos, saved as WebP in file-name order', functi
                 UploadedFile::fake()->image('frame-1.png', 400, 400),
             ],
         ])
-        ->assertRedirect(route('admin.designs.index'))
+        ->assertRedirectContains('/admin/designs/')
         ->assertSessionHasNoErrors();
 
     $design = CakeDesign::with('frames')->sole();
@@ -199,26 +203,85 @@ test('admin can rename, reprice and hide a design; customers cannot reach the pa
     $this->actingAs(User::factory()->create())->get(route('admin.designs.index'))->assertForbidden();
 });
 
-test('admin removes a cut-out that is not a topping, and its painted-out top with it', function () {
+test('the design page hands the 3D cake the cut-out toppings and the top with them painted out', function () {
     $this->actingAs($this->admin)
         ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload()]]);
     $design = CakeDesign::sole();
-    $topping = $design->toppingList()[0];
-    $top = $design->top_image;
 
-    // The design page hands the 3D cake the cut-outs and the top with them painted out
     $page = $this->get(route('cake-studio.index'))->viewData('designs')->first();
-    expect($page['toppings'][0]['image'])->toBe(asset($topping['image']))
-        ->and($page['top_image'])->toBe(asset($top));
+    expect($page['toppings'][0]['image'])->toBe(asset($design->toppingList()[0]['image']))
+        ->and($page['top_image'])->toBe(asset($design->top_image));
 
-    $this->actingAs($this->admin)->delete(route('admin.designs.toppings.destroy', [$design, 5]))->assertNotFound();
-    $this->actingAs($this->admin)->delete(route('admin.designs.toppings.destroy', [$design, 0]))->assertRedirect();
-
-    expect($design->fresh()->toppingList())->toHaveCount(count($design->toppingList()) - 1)
-        ->and($design->fresh()->top_image)->toBeNull();
-    Storage::disk('public')->assertMissing(substr($topping['image'], strlen('storage/')));
-    Storage::disk('public')->assertMissing(substr($top, strlen('storage/')));
+    // Toppings are only cut out automatically: the admin page has nothing to add or remove them with
+    $this->actingAs($this->admin)->get(route('admin.designs.edit', $design))->assertOk()->assertDontSee('Toppings found in the photo');
 });
+
+test('admin adds a design with side photos and a top photo, whose round top is found', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.store'), [
+            'name' => 'Cherry',
+            'extra_price' => 0,
+            'frames' => [bundledPhotoUpload()],
+            'top_photo' => topPhotoUpload(),
+        ])
+        ->assertRedirectContains('/admin/designs/')
+        ->assertSessionHasNoErrors();
+
+    $design = CakeDesign::sole();
+    expect($design->top_photo)->toStartWith('storage/cake-designs/')
+        ->and($design->topFitOrDefault())->toEqualWithDelta(['x' => 0.5, 'y' => 0.5, 'r' => 0.35, 'turn' => 0.0], 0.02);
+    Storage::disk('public')->assertExists(substr($design->top_photo, strlen('storage/')));
+
+    $page = $this->get(route('cake-studio.index'))->viewData('designs')->first();
+    expect($page['top_photo'])->toBe(asset($design->top_photo))
+        ->and($page['top_fit'])->toEqual($design->topFitOrDefault());
+
+    $this->actingAs($this->admin)->get(route('admin.designs.edit', $design))->assertOk()->assertSee('Top photo · can be seen from above');
+});
+
+test('admin adds, adjusts, replaces and removes a top photo', function () {
+    $design = designWithPhotos('Drip');
+    $fit = ['x' => 0.49, 'r' => 0.42, 'top' => 0.34, 'bottom' => 0.65, 'top_curve' => 0.05, 'bottom_curve' => 0.08];
+    $top = ['top_x' => 0.48, 'top_y' => 0.52, 'top_r' => 0.4, 'top_turn' => 90];
+
+    // Without a top photo there is no top fit to save
+    $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top])->assertSessionHasNoErrors();
+    expect($design->fresh()->top_fit)->toBeNull();
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.top-photo.store', $design), ['top_photo' => topPhotoUpload()])
+        ->assertRedirectContains('/admin/designs/')
+        ->assertSessionHasNoErrors();
+    $first = $design->fresh()->top_photo;
+
+    $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top])->assertSessionHasNoErrors();
+    expect($design->fresh()->topFitOrDefault())->toEqual(['x' => 0.48, 'y' => 0.52, 'r' => 0.4, 'turn' => 90.0]);
+    $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top, 'top_turn' => 400])->assertSessionHasErrors('top_turn');
+
+    // Replacing it deletes the old file
+    $this->actingAs($this->admin)->post(route('admin.designs.top-photo.store', $design), ['top_photo' => topPhotoUpload()])->assertSessionHasNoErrors();
+    Storage::disk('public')->assertMissing(substr($first, strlen('storage/')));
+
+    $second = $design->fresh()->top_photo;
+    $this->actingAs($this->admin)->delete(route('admin.designs.top-photo.destroy', $design))->assertRedirect();
+    expect($design->fresh())->top_photo->toBeNull()->top_fit->toBeNull();
+    Storage::disk('public')->assertMissing(substr($second, strlen('storage/')));
+
+    $this->actingAs($this->admin)->post(route('admin.designs.top-photo.store', $design), [])->assertSessionHasErrors('top_photo');
+    $this->actingAs(User::factory()->create())->post(route('admin.designs.top-photo.store', $design), ['top_photo' => topPhotoUpload()])->assertForbidden();
+});
+
+/** A photo straight down onto a cake: a round top filling 70% of a white 400 × 400 picture. */
+function topPhotoUpload(): UploadedFile
+{
+    $image = imagecreatetruecolor(400, 400);
+    imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+    imagefilledellipse($image, 200, 200, 280, 280, imagecolorallocate($image, 120, 60, 30));
+    $file = tempnam(sys_get_temp_dir(), 'top').'.png';
+    imagepng($image, $file);
+
+    return new UploadedFile($file, 'top.png', 'image/png', null, true);
+}
 
 /** A bundled design photo (cake on the stand, transparent background) as an upload. */
 function bundledPhotoUpload(string $file = 'design-2.webp'): UploadedFile
@@ -252,7 +315,7 @@ test('a design photo is measured like the bundled designs were fitted by hand, t
 test('a new design is fitted for 3D from its photo, and can be measured again', function () {
     $this->actingAs($this->admin)
         ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload()]])
-        ->assertRedirect(route('admin.designs.index'))
+        ->assertRedirectContains('/admin/designs/')
         ->assertSessionHasNoErrors();
 
     $design = CakeDesign::sole();
@@ -264,17 +327,16 @@ test('a new design is fitted for 3D from its photo, and can be measured again', 
 
     // Its 3D view opens on the admin page, the photo beside the 3D cake
     $this->actingAs($this->admin)
-        ->withSession(['check_design' => $design->id])
-        ->get(route('admin.designs.index'))
+        ->get(route('admin.designs.edit', $design))
         ->assertOk()
-        ->assertSee('check it matches the photo')
-        ->assertSee('Measure from photo')
+        ->assertSee('built from the photos: check it')
+        ->assertSee('Measure again')
         ->assertSee('designFit(', false);
 
     // Measuring again replaces the toppings and removes the old cut-outs
     $this->actingAs($this->admin)
         ->post(route('admin.designs.fit-from-photo', $design))
-        ->assertRedirect(route('admin.designs.index'))
+        ->assertRedirectContains('/admin/designs/')
         ->assertSessionHasNoErrors();
     Storage::disk('public')->assertMissing(substr($toppings[0]['image'], strlen('storage/')));
     expect($design->fresh()->toppingList())->toHaveCount(count($toppings));
@@ -284,4 +346,127 @@ test('a new design is fitted for 3D from its photo, and can be measured again', 
     $this->actingAs($this->admin)->post(route('admin.designs.fit-from-photo', $plain))->assertSessionHasErrors('fit');
     expect($plain->fresh()->fit)->toBeNull();
     $this->actingAs(User::factory()->create())->post(route('admin.designs.fit-from-photo', $design))->assertForbidden();
+});
+
+/** A photo straight down onto a chocolate top with a ring of eight cream swirls, as WebP contents. */
+function swirlRingTop(): string
+{
+    $image = imagecreatetruecolor(400, 400);
+    imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+    imagefilledellipse($image, 200, 200, 360, 360, imagecolorallocate($image, 90, 50, 30));
+    foreach (range(0, 7) as $i) {
+        $angle = deg2rad(10 + $i * 45);
+        imagefilledellipse($image, (int) round(200 + sin($angle) * 110), (int) round(200 + cos($angle) * 110), 50, 50, imagecolorallocate($image, 245, 235, 215));
+    }
+    ob_start();
+    imagewebp($image, null, 95);
+
+    return (string) ob_get_clean();
+}
+
+test('a top photo shows its toppings: a ring of cream swirls becomes one ring of 3D swirls', function () {
+    $file = tempnam(sys_get_temp_dir(), 'top').'.webp';
+    file_put_contents($file, swirlRingTop());
+
+    $toppings = app(DesignPhotoReader::class)->readTopToppings($file, ['x' => 0.5, 'y' => 0.5, 'r' => 0.45, 'turn' => 0.0]);
+
+    expect($toppings)->toHaveCount(1)
+        ->and($toppings[0])->kind->toBe('swirl')->count->toBe(8)
+        // 110 px out on a top of 180 px: about 0.61 of the radius; 50 px wide: about 0.28 of it
+        ->and($toppings[0]['ring'])->toEqualWithDelta(0.61, 0.05)
+        ->and($toppings[0]['size'])->toEqualWithDelta(0.3, 0.06)
+        ->and($toppings[0]['angle'])->toEqualWithDelta(10, 4)
+        ->and(hexdec(substr($toppings[0]['color'], 1, 2)))->toBeGreaterThan(200);
+});
+
+test('a topping cut out of the front photo is told apart: swirls and balls are modelled, groups stay pictures', function () {
+    $shapes = app(ToppingShapes::class);
+    $cut = fn (int $w, int $h, array $rgb, bool $round = true) => tap(imagecreatetruecolor($w, $h), function (GdImage $image) use ($w, $h, $rgb, $round) {
+        imagealphablending($image, false);
+        imagefill($image, 0, 0, 127 << 24);
+        $color = imagecolorallocate($image, ...$rgb);
+        $round ? imagefilledellipse($image, intdiv($w, 2), intdiv($h, 2), $w, $h, $color) : imagefilledrectangle($image, 0, 0, $w - 1, $h - 1, $color);
+    });
+
+    expect($shapes->describe($cut(60, 50, [245, 238, 225]), 0.3))->toBe(['kind' => 'swirl', 'color' => '#f5eee1'])
+        ->and($shapes->describe($cut(60, 60, [200, 20, 30]), 0.3)['kind'])->toBe('ball')
+        ->and($shapes->describe($cut(60, 70, [50, 30, 20]), 0.3)['kind'])->toBe('kiss')
+        // Spanning most of the top: several toppings in one picture
+        ->and($shapes->describe($cut(60, 50, [245, 238, 225]), 0.9)['kind'])->toBe('cutout');
+});
+
+test('admin corrects the toppings: shape, color and count, an added ring, a removed cut-out', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload()]]);
+    $design = CakeDesign::sole();
+    $cutouts = $design->toppingList();
+    expect($cutouts)->not->toBeEmpty();
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.designs.toppings.update', $design), ['toppings' => [
+            ['kind' => 'kiss', 'color' => '#3B2418', 'count' => 10, 'ring' => 0.62, 'size' => 0.2, 'angle' => 18],
+        ]])
+        ->assertRedirectContains('/admin/designs/')
+        ->assertSessionHasNoErrors();
+
+    expect($design->fresh()->toppingList())->toBe([
+        ['image' => null, 'count' => 10, 'ring' => 0.62, 'size' => 0.2, 'angle' => 18.0, 'kind' => 'kiss', 'color' => '#3b2418'],
+    ]);
+    // The cut-outs left out are deleted
+    Storage::disk('public')->assertMissing(substr($cutouts[0]['image'], strlen('storage/')));
+
+    // A picture-less topping can't become a photo cut-out, and nonsense is refused
+    $this->actingAs($this->admin)->put(route('admin.designs.toppings.update', $design), ['toppings' => [
+        ['from' => 0, 'kind' => 'cutout', 'color' => '#3b2418', 'count' => 10, 'ring' => 0.62, 'size' => 0.2, 'angle' => 18],
+    ]])->assertSessionHasNoErrors();
+    expect($design->fresh()->toppingList()[0]['kind'])->toBe('kiss');
+    $this->actingAs($this->admin)->put(route('admin.designs.toppings.update', $design), ['toppings' => [
+        ['kind' => 'star', 'color' => 'brown', 'count' => 0, 'ring' => 2, 'size' => 0, 'angle' => 400],
+    ]])->assertSessionHasErrors(['toppings.0.kind', 'toppings.0.color', 'toppings.0.count', 'toppings.0.ring', 'toppings.0.size', 'toppings.0.angle']);
+
+    // Removing them all
+    $this->actingAs($this->admin)->put(route('admin.designs.toppings.update', $design), [])->assertSessionHasNoErrors();
+    expect($design->fresh()->toppingList())->toBe([]);
+    $this->actingAs(User::factory()->create())->put(route('admin.designs.toppings.update', $design), [])->assertForbidden();
+});
+
+test('a cake photographed without a stand is measured from its own side', function () {
+    // A cake with a ring of rosettes as wide as its side round the rim, cropped at the photo's edges, on white
+    $image = imagecreatetruecolor(300, 300);
+    imagefill($image, 0, 0, imagecolorallocate($image, 255, 255, 255));
+    $brown = imagecolorallocate($image, 80, 45, 30);
+    imagefilledellipse($image, 150, 240, 300, 60, $brown); // bottom
+    imagefilledrectangle($image, 0, 150, 299, 240, $brown); // side
+    imagefilledellipse($image, 150, 150, 300, 60, imagecolorallocate($image, 110, 70, 50)); // top
+    foreach (range(0, 9) as $i) {
+        imagefilledellipse($image, 15 + $i * 30, 110, 34, 40, imagecolorallocate($image, 240, 230, 210)); // rosettes
+    }
+    $file = tempnam(sys_get_temp_dir(), 'side').'.png';
+    imagepng($image, $file);
+
+    $fit = app(DesignPhotoReader::class)->read($file)['fit'];
+
+    // The side runs from the top's front edge (180 px) to the bottom's (270 px), not along the rosettes (110 px)
+    expect($fit['top'])->toEqualWithDelta(0.58, 0.06)
+        ->and($fit['bottom'])->toEqualWithDelta(0.9, 0.03)
+        ->and($fit['x'])->toEqualWithDelta(0.5, 0.02);
+});
+
+test('the designs page lists every design as a card, each opening its own editor', function () {
+    $drip = designWithPhotos('Drip');
+    $hidden = designWithPhotos('Plain Rose');
+    $hidden->update(['is_active' => false]);
+
+    $this->actingAs($this->admin)->get(route('admin.designs.index'))->assertOk()
+        ->assertSee(route('admin.designs.edit', $drip), false)
+        ->assertSee(route('admin.designs.edit', $hidden), false)
+        ->assertSee('On sale')->assertSee('Hidden')
+        ->assertDontSee('designFit(', false);
+
+    $this->get(route('admin.designs.edit', $drip))->assertOk()
+        ->assertSee('Drip')->assertSee('Measure again')->assertSee('designFit(', false)
+        ->assertDontSee('Plain Rose');
+
+    $this->delete(route('admin.designs.destroy', $drip))->assertRedirect(route('admin.designs.index'));
+    $this->get(route('admin.designs.edit', $drip))->assertNotFound();
 });

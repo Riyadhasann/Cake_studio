@@ -6,7 +6,7 @@
     {{-- Today's numbers --}}
     <section class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="At a glance">
         @foreach ($stats as $stat)
-            <a href="{{ route($stat['route']) }}" class="admin-card group block transition hover:border-brand/50 hover:shadow-lift">
+            <a href="{{ route($stat['route'], $stat['params'] ?? []) }}" class="admin-card group block transition hover:border-brand/50 hover:shadow-lift">
                 <p class="text-3xl font-bold text-ink">{{ $stat['value'] }}</p>
                 <p class="mt-1 text-sm font-semibold text-text-secondary group-hover:text-brand">{{ $stat['label'] }}</p>
             </a>

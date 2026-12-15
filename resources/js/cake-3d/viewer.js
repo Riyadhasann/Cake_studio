@@ -14,12 +14,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
  * the message swaps the writing without building the cake again. photo (a picture URL, or null) makes a photo cake:
  * the picture is printed over the plain cake's whole top (cropped to a circle) in place of the rosettes, the message piped over it.
  *
- * With a design ({ image, fit, toppings, topImage, frames? }) the outside is that design's photo instead: the photo is projected back onto a
+ * With a design ({ image, fit, toppings, topImage, frames?, topPhoto?, topFit? }) the outside is that design's photo instead: the photo is projected back onto a
  * cylinder (its front half as photographed, eased in towards the edges, mirrored round the back) and onto the top, on a pedestal stand like the photos, and
  * the cake turns slowly. With a turn of photos (frames: two or more URLs, the cover first, evenly spaced round the cake, each
  * next one showing the side that was on the right) every side wears the photo taken of it instead of a mirror (turnTexture()). fit says where the cake sits in the photo, as shares of its width (x, r) and height
  * (top and bottom: the side's top and bottom edge straight in front; top_curve and bottom_curve: how far those
- * edges curve up towards the sides).
+ * edges curve up towards the sides). topPhoto (a photo straight down onto the top) is laid on the top where topFit
+ * says the round top sits in it; such a design can also be tilted to look down on its top.
  */
 
 // TUNING. World units: a 2 kg cake has radius 2. The layer heights match the cake photo (97 px sponge, 66 px cream, 973 px wide).
@@ -119,14 +120,15 @@ export function createCakeViewer(container) {
     controls.enablePan = false;
     // The plain cake can be dragged up and down too, between the top and the front views (a swipe on it then tilts
     // instead of scrolling the page). A design is held at its photo's height (lockTilt): an up or down swipe scrolls.
+    // A design with a photo of its top can be tilted from its photo's height up to the top view.
     controls.minPolarAngle = VIEWS.top;
     controls.maxPolarAngle = VIEWS.front;
     renderer.domElement.style.touchAction = 'none';
+    const tilts = () => !shownDesign || designTilts;
     const lockTilt = (phi) => {
-        const free = !shownDesign;
-        controls.minPolarAngle = free ? VIEWS.top : phi;
-        controls.maxPolarAngle = free ? VIEWS.front : phi;
-        renderer.domElement.style.touchAction = free ? 'none' : 'pan-y';
+        controls.minPolarAngle = tilts() ? VIEWS.top : phi;
+        controls.maxPolarAngle = shownDesign ? phi : VIEWS.front;
+        renderer.domElement.style.touchAction = tilts() ? 'none' : 'pan-y';
     };
     let spinning = AUTO_ROTATE && !reduceMotion;
     controls.autoRotate = spinning;
@@ -145,7 +147,7 @@ export function createCakeViewer(container) {
     // Left and right arrow keys turn the cake (OrbitControls would pan, which is off); up and down tilt the plain cake.
     const onKey = (event) => {
         const turn = { ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0;
-        const tilt = shownDesign ? 0 : ({ ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0);
+        const tilt = tilts() ? ({ ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0) : 0;
         if (!turn && !tilt) return;
         event.preventDefault();
         controls.dispatchEvent({ type: 'start' });
@@ -222,6 +224,18 @@ export function createCakeViewer(container) {
         if (Math.abs(shift) > 0.001) camera.setViewOffset(w, h, 0, (shift * h) / 2, w, h);
     }
 
+    // A design's standing toppings fade out as the camera rises towards its top photo (which shows them from above):
+    // fully there at the photo's height, gone well before the top view.
+    function fadeToppings() {
+        const fade = cake?.userData.fadeToppings;
+        if (!fade) return;
+        const shown = smoothstep(fade.phi - 0.55, fade.phi - 0.08, controls.getPolarAngle());
+        fade.materials.forEach((material) => {
+            material.opacity = shown;
+            material.alphaTest = Math.max(0.01, 0.4 * shown);
+        });
+    }
+
     // Draw only while the viewer is on screen and the tab is visible, and then only frames where something changed:
     // the camera moved (a drag, the slow turn, a camera move) or the cake did (redraw()). A still cake costs nothing.
     let onScreen = true;
@@ -237,6 +251,7 @@ export function createCakeViewer(container) {
         const moved = controls.update();
         if (!tweening && !moved && !dirty) return;
         dirty = false;
+        fadeToppings();
         standOnTable();
         renderer.render(scene, camera);
     };
@@ -267,6 +282,7 @@ export function createCakeViewer(container) {
     let renderToken = 0;
     let stillDesign = false; // showFront(): a design held still, its photographed side to the camera
     let shownDesign = null; // the design photo on show, so a new design turns its front to the camera
+    let designTilts = false; // the design on show has a photo of its top, so it can be tilted to look down on it
     let shownShape = null; // everything render() was last given except the message, to tell a message-only change
     let writing = null; // the message on the plain cake's top
     let topOf = null; // { radius, y } of the plain cake's top, where the writing goes
@@ -315,7 +331,7 @@ export function createCakeViewer(container) {
         const toppings = design?.toppings ?? [];
         const frames = (design?.frames ?? []).length > 1 ? design.frames : [];
         const urls = design
-            ? [...new Set([design.image, design.topImage, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
+            ? [...new Set([design.image, design.topImage, design.topPhoto, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
             : [...new Set(layers.flatMap((layer) => [layer.sponge?.side, layer.cream?.side]).concat(topCream.top, spec?.photo).filter(Boolean))];
         const loaded = new Map(await Promise.all(urls.map(async (url) => [url, await loadTexture(url)])));
         if (token !== renderToken) return; // a newer pick arrived while loading
@@ -326,7 +342,8 @@ export function createCakeViewer(container) {
         const anisotropy = renderer.capabilities.getMaxAnisotropy();
         const first = !cake;
         const built = photo
-            ? buildDesignCake(photo, design.fit, toppings.filter((t) => loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [])
+            ? buildDesignCake(photo, design.fit, toppings.filter((t) => modelled(t) || loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) ?? null })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [],
+                loaded.get(design.topPhoto) ? { texture: loaded.get(design.topPhoto), fit: design.topFit } : null)
             : buildCake(layers, radius, loaded, anisotropy, loaded.get(spec?.photo) ?? null);
         // Its materials are made ready on the graphics card first (in the background where the browser can), so
         // showing it never stalls a frame.
@@ -358,6 +375,7 @@ export function createCakeViewer(container) {
         if (photo) phiGoal = built.viewPhi; // a new fit can change it
         else if (shownDesign) phiGoal = VIEWS.angle; // back to the plain cake's usual angle
         shownDesign = photo ? design.image : null;
+        designTilts = Boolean(photo && built.tilts);
         spinning = (photo ? !stillDesign : AUTO_ROTATE) && !reduceMotion;
         clearTimeout(resumeTimer);
         controls.autoRotate = spinning;
@@ -546,6 +564,8 @@ function addStand(group, radius) {
 
 /** Where a cake sits in a design photo when the admin hasn't fitted it: the bundled photos' average. */
 const DEFAULT_FIT = { x: 0.5, r: 0.4, top: 0.35, bottom: 0.65, top_curve: 0.065, bottom_curve: 0.085 };
+// Where the round top sits in a design's top photo when unmeasured (CakeDesign::DEFAULT_TOP_FIT): middle, radius, turn.
+const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0 };
 
 /**
  * A finished design: the photo projected back onto the cake it shows. Each point of the side takes the photo's
@@ -554,9 +574,12 @@ const DEFAULT_FIT = { x: 0.5, r: 0.4, top: 0.35, bottom: 0.65, top_curve: 0.065,
  * toppings: [{ texture, count, ring, size, angle }] (see render()); cleanTop: the photo with them painted out of the top, or null.
  * turn: two or more photos round the cake (the cover first, same framing): the side is then unrolled from all of them
  * (turnTexture()), so the back and the sides are what was photographed there, not the front's mirror image.
- * Returns { group, height, foot, viewPhi } (viewPhi: the camera angle the photo was taken from).
+ * topPhoto: { texture, fit } a photo taken straight down onto the top (fit: DEFAULT_TOP_FIT): the top wears it instead
+ * of the cover's squashed view of it, and the standing toppings fade out as the camera rises to look at it.
+ * Returns { group, height, foot, viewPhi, tilts } (viewPhi: the camera angle the photo was taken from; tilts: there is
+ * a top photo to look down on).
  */
-function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = []) {
+function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = [], topPhoto = null) {
     const fit = { ...DEFAULT_FIT, ...(fitIn ?? {}) };
     const aspect = photo.image.width / photo.image.height; // photo width per height
     // Photo heights, in photo widths: the unit radius (fit.r) is in widths too.
@@ -620,9 +643,24 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
         topUv.setXY(i, ...uvAt(fit.x + fit.r * x, fit.top - fit.top_curve + fit.top_curve * z));
     }
     // The top without the photo's toppings printed on it (they stand on it instead), so nothing smears as it turns:
-    // the photo with them painted out when the server made one, else their colors filled away here.
+    // the photo with them painted out when the server made one, else their colors filled away here. A photo taken
+    // straight down onto the top replaces all that: its round top is laid flat, turned so its front is the cover's.
     let topMap = map;
-    if (cleanTop) {
+    if (topPhoto) {
+        const tf = { ...DEFAULT_TOP_FIT, ...(topPhoto.fit ?? {}) };
+        const across = (topPhoto.texture.image?.width || 1) / (topPhoto.texture.image?.height || 1); // r is in widths
+        const a = THREE.MathUtils.degToRad(tf.turn);
+        for (let i = 0; i < topPosition.count; i++) {
+            const x = topPosition.getX(i) / radius;
+            const z = topPosition.getZ(i) / radius;
+            const px = x * Math.cos(a) - z * Math.sin(a);
+            const py = x * Math.sin(a) + z * Math.cos(a);
+            topUv.setXY(i, ...uvAt(tf.x + tf.r * px, tf.y + tf.r * across * py));
+        }
+        topMap = topPhoto.texture.clone();
+        topMap.wrapS = topMap.wrapT = THREE.ClampToEdgeWrapping;
+        topMap.needsUpdate = true;
+    } else if (cleanTop) {
         topMap = cleanTop.clone();
         topMap.wrapS = topMap.wrapT = THREE.ClampToEdgeWrapping;
         topMap.needsUpdate = true;
@@ -636,12 +674,17 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
         map.dispose();
     }
 
-    // The toppings, cut out of the photo, standing on the top where the photo has them, so they go round with the
+    // Toppings the photos showed to be swirls, kisses or balls are modelled in 3D, in their color, where they are.
+    toppings.filter(modelled).forEach((topping) => group.add(makeTopping(topping, radius, height)));
+
+    // The rest, cut out of the photo, standing on the top where the photo has them, so they go round with the
     // cake. Each always faces the camera: piped and piled toppings look much the same from every side.
-    toppings.forEach(({ texture, count, ring, size, angle }) => {
+    const fading = [];
+    toppings.filter((topping) => !modelled(topping) && topping.texture).forEach(({ texture, count, ring, size, angle }) => {
         const map = texture.clone(); // the loaded picture stays for the next pick
         map.needsUpdate = true;
-        const material = new THREE.SpriteMaterial({ map, alphaTest: 0.4, toneMapped: false });
+        const material = new THREE.SpriteMaterial({ map, alphaTest: 0.4, toneMapped: false, transparent: Boolean(topPhoto) });
+        fading.push(material);
         const width = size * radius;
         const tall = width * (texture.image.height / texture.image.width);
         for (let i = 0; i < count; i++) {
@@ -654,10 +697,168 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
         }
     });
 
+    if (topPhoto && fading.length) group.userData.fadeToppings = { materials: fading, phi: viewPhi };
+
     // The pedestal stand from the photos: a wide plate on a slim stem and a flared foot, in champagne gold.
     const foot = addStand(group, radius);
 
-    return { group, height, foot, viewPhi };
+    return { group, height, foot, viewPhi, tilts: Boolean(topPhoto) };
+}
+
+/** Whether a design's topping is drawn as a 3D shape (else its cut-out picture stands on the top). */
+function modelled(topping) {
+    return ['swirl', 'kiss', 'ball'].includes(topping?.kind);
+}
+
+/**
+ * One topping of a design (or a ring of them: count round the ring from angle) as 3D shapes in its color:
+ * 'swirl' a piped rosette, 'kiss' a pointed, ridged chocolate drop, 'ball' a glossy sphere (a red one gets a stalk: a
+ * cherry). size is the width as a share of the radius; each is turned and sized a little differently, piped by hand.
+ */
+function makeTopping({ kind, color, count, ring, size, angle }, radius, topY) {
+    const half = Math.max(0.02, size) * radius / 2;
+    const tone = new THREE.Color(color || '#f4ead8');
+    const look = TOPPING_LOOK[kind];
+    const geometry = shared(`${kind}:${half.toFixed(3)}`, () => TOPPING_SHAPES[kind](half));
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: look.roughness, emissive: tone, emissiveIntensity: look.glow });
+    const total = Math.max(1, Math.round(count || 1));
+    const mesh = new THREE.InstancedMesh(geometry, material, total);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const shade = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < total; i++) {
+        const around = THREE.MathUtils.degToRad(angle || 0) + (i / total) * Math.PI * 2;
+        const out = (ring || 0) * radius;
+        const scale = 0.94 + hash(i, kind.length, 3) * 0.12;
+        // A ball keeps its stalk leaning outwards; piping is turned any way.
+        quaternion.setFromAxisAngle(up, kind === 'ball' ? around : hash(i, 5, 2) * Math.PI * 2);
+        matrix.compose(new THREE.Vector3(Math.sin(around) * out, topY - half * look.sink, Math.cos(around) * out), quaternion, new THREE.Vector3(scale, scale, scale));
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, shade.copy(tone).multiplyScalar(0.96 + hash(i, 2, 8) * 0.06));
+    }
+
+    if (kind !== 'ball' || !(tone.r > tone.g * 1.8 && tone.r > tone.b * 1.5)) return mesh;
+
+    // A cherry's stalk: a thin curved stem from its top.
+    const group = new THREE.Group();
+    group.add(mesh);
+    const stem = new THREE.InstancedMesh(
+        shared(`stalk:${half.toFixed(3)}`, () => stalkGeometry(half)),
+        new THREE.MeshStandardMaterial({ color: 0x5b4a22, roughness: 0.7 }),
+        total,
+    );
+    stem.castShadow = true;
+    for (let i = 0; i < total; i++) {
+        mesh.getMatrixAt(i, matrix);
+        stem.setMatrixAt(i, matrix);
+    }
+    group.add(stem);
+
+    return group;
+}
+
+/** How each modelled topping looks: how shiny (roughness), how much its own color glows, how far it sits in the top. */
+const TOPPING_LOOK = {
+    swirl: { roughness: 0.85, glow: 0.22, sink: 0.08 },
+    kiss: { roughness: 0.38, glow: 0.12, sink: 0.05 },
+    ball: { roughness: 0.22, glow: 0.14, sink: 0.25 },
+};
+
+const TOPPING_SHAPES = {
+    swirl: (half) => swirlGeometry(half),
+    kiss: (half) => kissGeometry(half),
+    ball: (half) => {
+        const geometry = new THREE.SphereGeometry(half, 40, 28);
+        geometry.translate(0, half, 0);
+        return geometry;
+    },
+};
+
+/**
+ * A rosette piped with a star tip, as on a design's top: a rounded dome a little lower than wide, its ridges
+ * spiralling up to a soft peak in the middle.
+ */
+function swirlGeometry(half) {
+    const radial = 120;
+    const rings = 40;
+    const ridges = 9;
+    const positions = [];
+    const indices = [];
+    for (let j = 0; j <= rings; j++) {
+        const v = j / rings;
+        // A dome: wide and steep at the foot, rounding over to a small peak.
+        const profile = half * Math.pow(1 - v, 0.55) * (1 - 0.08 * v);
+        for (let i = 0; i <= radial; i++) {
+            const a = (i / radial) * Math.PI * 2;
+            // The ridges turn round as they rise (piped in a spiral), deepest halfway up.
+            const groove = Math.cos(ridges * (a + v * 2.6));
+            const r = profile * (1 + 0.14 * groove * Math.sin(Math.PI * Math.min(1, v * 1.2 + 0.1)));
+            const y = half * 1.05 * (v + 0.06 * groove * v * (1 - v) * 4);
+            positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
+        }
+    }
+    for (let j = 0; j < rings; j++) {
+        for (let i = 0; i < radial; i++) {
+            const a = j * (radial + 1) + i;
+            const b = a + radial + 1;
+            indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    smoothSeam(geometry);
+
+    return geometry;
+}
+
+/** A piped chocolate kiss: a round foot drawn up into a point, with twisted ridges from the star tip. */
+function kissGeometry(half) {
+    const radial = 96;
+    const rings = 40;
+    const ridges = 8;
+    const positions = [];
+    const indices = [];
+    for (let j = 0; j <= rings; j++) {
+        const v = j / rings;
+        // A rounded shoulder near the foot, then a concave sweep up to the tip.
+        const profile = half * Math.pow(1 - v, 1.5) * (0.9 + 0.1 * Math.sin(Math.min(v / 0.15, 1) * (Math.PI / 2)));
+        for (let i = 0; i <= radial; i++) {
+            const a = (i / radial) * Math.PI * 2;
+            const r = profile * (1 + 0.13 * Math.cos(ridges * a + v * 2.4) * (1 - v));
+            positions.push(Math.cos(a) * r, v * half * 1.7, Math.sin(a) * r);
+        }
+    }
+    for (let j = 0; j < rings; j++) {
+        for (let i = 0; i < radial; i++) {
+            const a = j * (radial + 1) + i;
+            const b = a + radial + 1;
+            indices.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    smoothSeam(geometry);
+
+    return geometry;
+}
+
+/** A cherry's stalk on a ball of radius half (standing on y = 0): a thin tube curving up and outwards. */
+function stalkGeometry(half) {
+    const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(0, half * 1.9, 0),
+        new THREE.Vector3(0, half * 2.9, half * 0.1),
+        new THREE.Vector3(0, half * 3.4, half * 0.9),
+    );
+
+    return new THREE.TubeGeometry(curve, 16, half * 0.07, 8, false);
 }
 
 /**

@@ -7,12 +7,16 @@ use App\Services\Images\DesignPhoto\CakeFitter;
 use App\Services\Images\DesignPhoto\Silhouette;
 use App\Services\Images\DesignPhoto\TopPainter;
 use App\Services\Images\DesignPhoto\ToppingFinder;
+use App\Services\Images\DesignPhoto\ToppingShapes;
 use App\Services\PublicUploads;
+use GdImage;
 
 /**
  * Reads a cake design photo (a cake on a stand, on a transparent or plain background) the way the bundled designs
  * were fitted by hand, so an uploaded design turns in 3D like them: where the cake sits (CakeDesign::$fit) and the
- * toppings standing up from its top, cut out of the photo (CakeDesign::$toppings).
+ * toppings standing up from its top, cut out of the photo (CakeDesign::$toppings). It also finds the cake's round top
+ * in a photo taken straight down onto it (CakeDesign::$top_fit), and tells what each topping is (ToppingShapes) so the 3D
+ * cake can model it; with a top photo the toppings are read off it instead (every one shows from above).
  *
  * It only runs the steps and stores the result; each step is its own class in DesignPhoto/.
  */
@@ -24,19 +28,87 @@ class DesignPhotoReader
     /** Larger photos are not read: decoding them could exhaust PHP's memory. */
     private const MAX_PIXELS = 4096 * 4096;
 
+    /** Top photos are read this small for their toppings: they are large and few. */
+    private const TOP_READ_SIZE = 360;
+
     public function __construct(
         private PublicUploads $uploads,
         private Silhouette $silhouette,
         private CakeFitter $fitter,
         private ToppingFinder $toppings,
         private TopPainter $painter,
+        private ToppingShapes $shapes,
     ) {}
 
     /**
-     * Fits the design to its cover photo and replaces its toppings with the ones cut out of it. Returns false (and
-     * changes nothing) when the photo can't be read.
+     * Fits the design to its cover photo and replaces its toppings with the ones cut out of it (or, with a top photo
+     * that shows toppings, with those). Returns false (and changes nothing) when the photo can't be read.
      */
     public function fitDesign(CakeDesign $design): bool
+    {
+        if (! $this->fitCover($design)) {
+            return false;
+        }
+        if ($design->top_photo) {
+            $this->fitTop($design);
+        }
+
+        return true;
+    }
+
+    /**
+     * Replaces the design's toppings with the ones on its top photo, where the top fit says the cake's top is. Keeps
+     * the toppings it has when the photo shows none. Returns how many were found.
+     */
+    public function fitTop(CakeDesign $design): int
+    {
+        $file = $this->uploads->file($design->top_photo);
+        $found = $file ? $this->readTopToppings($file, $design->topFitOrDefault()) : [];
+        if (! $found) {
+            return 0;
+        }
+
+        $old = array_column($design->toppingList(), 'image');
+        $design->update(['toppings' => $found]);
+        array_walk($old, fn (?string $image) => $this->uploads->delete($image));
+
+        return count($found);
+    }
+
+    /**
+     * The toppings on a photo taken straight down onto a cake (see ToppingShapes::findOnTop()).
+     *
+     * @param  array<string, float>  $fit  CakeDesign::DEFAULT_TOP_FIT
+     * @return list<array{count: int, ring: float, size: float, angle: float, kind: string, color: string}>
+     */
+    public function readTopToppings(string $file, array $fit): array
+    {
+        $photo = $this->open($file, self::TOP_READ_SIZE);
+
+        return $photo ? $this->shapes->findOnTop($photo, [
+            'x' => $fit['x'] ?? 0.5, 'y' => $fit['y'] ?? 0.5, 'r' => $fit['r'] ?? 0.45, 'turn' => $fit['turn'] ?? 0.0,
+        ]) : [];
+    }
+
+    /** The photo scaled to at most size pixels wide or tall, or null when it can't be read. */
+    private function open(string $file, int $size): ?GdImage
+    {
+        $info = @getimagesize($file);
+        if ($info === false || $info[0] * $info[1] > self::MAX_PIXELS) {
+            return null;
+        }
+        $photo = @imagecreatefromstring((string) file_get_contents($file));
+        if ($photo === false) {
+            return null;
+        }
+        imagepalettetotruecolor($photo);
+        $scale = min(1, $size / max(imagesx($photo), imagesy($photo)));
+        $small = $scale < 1 ? imagescale($photo, max(1, (int) round(imagesx($photo) * $scale)), max(1, (int) round(imagesy($photo) * $scale))) : $photo;
+
+        return $small === false ? null : $small;
+    }
+
+    private function fitCover(CakeDesign $design): bool
     {
         $cover = $this->uploads->file($design->frames()->first()?->image);
         $reading = $cover ? $this->read($cover) : null;
@@ -60,11 +132,56 @@ class DesignPhotoReader
     }
 
     /**
+     * Where the cake's round top sits in a photo taken straight down onto it (see CakeDesign::DEFAULT_TOP_FIT, without
+     * turn): the circle inside the largest thing standing out from the background. Null when it can't be read.
+     *
+     * @return array{x: float, y: float, r: float}|null
+     */
+    public function readTop(string $file): ?array
+    {
+        $info = @getimagesize($file);
+        if ($info === false || $info[0] * $info[1] > self::MAX_PIXELS) {
+            return null;
+        }
+
+        $photo = @imagecreatefromstring((string) file_get_contents($file));
+        if ($photo === false) {
+            return null;
+        }
+        imagepalettetotruecolor($photo);
+
+        $scale = min(1, self::READ_SIZE / max(imagesx($photo), imagesy($photo)));
+        $small = $scale < 1 ? imagescale($photo, max(1, (int) round(imagesx($photo) * $scale)), max(1, (int) round(imagesy($photo) * $scale))) : $photo;
+        $cake = $small === false ? null : $this->silhouette->find($small);
+        if (! $cake) {
+            return null;
+        }
+
+        // The silhouette's box: rows with something in them (find() never returns an empty piece, but check anyway).
+        [$left, $right, $top, $bottom] = [PHP_INT_MAX, -1, PHP_INT_MAX, -1];
+        foreach ($cake['left'] as $y => $x) {
+            if ($x >= 0) {
+                [$left, $right] = [min($left, $x), max($right, $cake['right'][$y])];
+                [$top, $bottom] = [min($top, $y), max($bottom, $y)];
+            }
+        }
+        if ($right < 0) {
+            return null;
+        }
+
+        return [
+            'x' => round(($left + $right + 1) / 2 / $cake['width'], 4),
+            'y' => round(($top + $bottom + 1) / 2 / $cake['height'], 4),
+            'r' => round(min($right - $left + 1, $bottom - $top + 1) / 2 / $cake['width'], 4),
+        ];
+    }
+
+    /**
      * The fit, the topping cut-outs (WebP contents, placed as CakeDesign::toppingList() places them) and the photo
      * with them painted out of the top (WebP contents, null without toppings), or null when the photo can't be read
      * (not an image, too large, or no cake standing out from its background).
      *
-     * @return array{fit: array<string, float>, toppings: list<array{webp: string, count: int, ring: float, size: float, angle: float}>, top: ?string}|null
+     * @return array{fit: array<string, float>, toppings: list<array{webp: string, count: int, ring: float, size: float, angle: float, kind: string, color: string}>, top: ?string}|null
      */
     public function read(string $file): ?array
     {
@@ -94,6 +211,10 @@ class DesignPhotoReader
         }
 
         ['toppings' => $toppings, 'pixels' => $pixels] = $this->toppings->find($photo, $small, $scale, $cake, $fit['pixels']);
+        foreach ($toppings as $i => $topping) {
+            $cutout = @imagecreatefromstring($topping['webp']);
+            $toppings[$i] += $cutout ? $this->shapes->describe($cutout, $topping['size']) : ['kind' => 'cutout', 'color' => '#ffffff'];
+        }
 
         return [
             'fit' => $fit['shares'],

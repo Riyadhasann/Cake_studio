@@ -53,12 +53,11 @@ class SiteSettingsController extends Controller
             'about_highlight' => ['nullable', 'string', 'max:300'],
             'about_text' => ['nullable', 'string', 'max:1500'],
             'about_note' => ['nullable', 'string', 'max:400'],
-            'photo_cake_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [
             'phone.regex' => 'The phone number may only have digits, spaces and + - ( ).',
         ]);
 
-        $this->settings->put([...$validated, 'photo_cake_price' => isset($validated['photo_cake_price']) ? (string) round((float) $validated['photo_cake_price'], 2) : null]);
+        $this->settings->put($validated);
 
         return back()->with('success', 'Shop details saved.');
     }

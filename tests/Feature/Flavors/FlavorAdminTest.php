@@ -33,7 +33,7 @@ test('the cake images page walks through the photo, the default cake and the fla
         ->assertOk()
         ->assertSeeInOrder(['Cake photo', 'Default cake', 'Sponges', 'Creams', 'Frosting and plate'])
         ->assertSee(route('admin.cake-photo.update'), false)
-        ->assertSee('Upload photo');
+        ->assertSee('Drop the cake photo here, or click to choose');
 });
 
 test('removing a flavor picture deletes its file, but never a file outside the app folders', function (string $path, bool $deleted) {

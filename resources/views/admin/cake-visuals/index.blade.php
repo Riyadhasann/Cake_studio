@@ -17,7 +17,6 @@
             return $ids;
         };
 
-        $fileInput = 'w-full text-sm text-ink/90 file:mr-3 file:rounded-full file:border-0 file:bg-petal file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand-soft';
         $step = 'flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-bold text-cream';
     @endphp
 
@@ -64,9 +63,7 @@
 
                 <form action="{{ route('admin.cake-photo.update') }}" method="POST" enctype="multipart/form-data" class="flex flex-wrap items-center gap-3">
                     @csrf
-                    <label for="cake-photo" class="sr-only">Cake photo</label>
-                    <input id="cake-photo" type="file" name="base" accept="image/png,image/jpeg,image/webp" required class="{{ $fileInput }} max-w-sm">
-                    <button type="submit" class="btn btn-sm">{{ $photo ? 'Replace photo' : 'Upload photo' }}</button>
+                    <x-admin.file-drop id="cake-photo" name="base" required :auto="true" class="w-full max-w-md" :text="$photo ? 'Drop a new cake photo here, or click to replace it' : 'Drop the cake photo here, or click to choose'" />
                 </form>
 
                 @if ($photo)

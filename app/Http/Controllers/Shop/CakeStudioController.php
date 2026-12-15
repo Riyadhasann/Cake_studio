@@ -47,7 +47,8 @@ class CakeStudioController extends Controller
 
         // Finished designs with at least one photo: [id, name, extra_price, frames => [url, ...], fit], the first frame is
         // the cover, which the 3D cake wears (fit: where the cake sits in it; toppings: cut-outs stood on its top;
-        // top_image: the cover with them painted out of the top).
+        // top_image: the cover with them painted out of the top; top_photo: a photo straight down onto the top, and
+        // top_fit: where the round top sits in it).
         $designs = CakeDesign::where('is_active', true)->ordered()->with('frames')->get()
             ->filter(fn (CakeDesign $design) => $design->frames->isNotEmpty())
             ->map(fn (CakeDesign $design) => [
@@ -56,8 +57,10 @@ class CakeStudioController extends Controller
                 'extra_price' => $design->extra_price,
                 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(),
                 'fit' => $design->fitOrDefault(),
-                'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => asset($topping['image'])], $design->toppingList()),
+                'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList()),
                 'top_image' => $design->top_image ? asset($design->top_image) : null,
+                'top_photo' => $design->top_photo ? asset($design->top_photo) : null,
+                'top_fit' => $design->topFitOrDefault(),
             ])
             ->values();
 

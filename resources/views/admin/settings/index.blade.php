@@ -1,7 +1,4 @@
 <x-studio-layout title="Shop & pictures" :admin="true">
-    @php
-        $fileInput = 'w-full text-sm text-ink/90 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-dark hover:file:bg-brand/20';
-    @endphp
 
     <x-admin.header title="Shop & pictures" description="Your shop's name, contact details and every picture around the cakes. Anything you leave empty keeps the original." />
 
@@ -24,7 +21,7 @@
                     <label for="tagline" class="label">Tagline <span class="font-normal text-text-muted">(for search engines and link previews)</span></label>
                     <input id="tagline" name="tagline" value="{{ old('tagline', $settings->get('tagline')) }}" maxlength="160" class="field">
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
                     <div>
                         <label for="phone" class="label">Phone</label>
                         <input id="phone" name="phone" type="tel" value="{{ old('phone', $settings->get('phone')) }}" maxlength="40" class="field" placeholder="e.g. +880 1700 000000">
@@ -55,9 +52,9 @@
                 </div>
                 @foreach ([
                     'about_title' => ['Title', 80, 1],
-                    'about_highlight' => ['Highlighted lines (bold, green)', 300, 2],
-                    'about_text' => ['Text', 1500, 4],
-                    'about_note' => ['Note at the end', 400, 2],
+                    'about_highlight' => ['Highlighted lines (bold, green)', 300, 3],
+                    'about_text' => ['Text', 1500, 7],
+                    'about_note' => ['Note at the end', 400, 3],
                 ] as $key => [$label, $max, $rows])
                     <div>
                         <label for="{{ $key }}" class="label">{{ $label }}</label>
@@ -68,17 +65,6 @@
                         @endif
                     </div>
                 @endforeach
-
-                <div class="border-t border-line pt-4">
-                    <h3 class="text-sm font-bold">Photo cake</h3>
-                    <p class="mt-0.5 text-xs text-text-secondary">Customers can upload their own picture to print on the cake's top.</p>
-                </div>
-                <div>
-                    <label for="photo_cake_price" class="label">Extra price for a photo cake (৳)</label>
-                    <input id="photo_cake_price" name="photo_cake_price" type="number" min="0" step="0.01" inputmode="decimal"
-                           value="{{ old('photo_cake_price', $settings->photoCakePrice()) }}" class="field max-w-48">
-                    <p class="mt-1 text-xs text-text-muted">Added to the cake's price. 0 = no extra charge.</p>
-                </div>
 
                 <button type="submit" class="btn">Save details</button>
             </form>
@@ -116,11 +102,8 @@
                         <div class="mt-4 flex flex-wrap items-center gap-2">
                             <form action="{{ route('admin.settings.images.update', $key) }}" method="POST" enctype="multipart/form-data" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                                 @csrf
-                                <label for="image-{{ $key }}" class="sr-only">New {{ strtolower($label) }}</label>
-                                <input id="image-{{ $key }}" name="image" type="file" required
-                                       accept="{{ $key === 'banner' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,image/svg+xml,.svg' }}"
-                                       class="{{ $fileInput }} min-w-0 flex-1">
-                                <button type="submit" class="btn btn-sm">Upload</button>
+                                <x-admin.file-drop id="image-{{ $key }}" name="image" required :auto="true" class="min-w-0 flex-1"
+                                                   accept="{{ $key === 'banner' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,image/svg+xml,.svg' }}" :text="'Drop a new '.strtolower($label).' here'" />
                             </form>
                             @if ($current)
                                 <form action="{{ route('admin.settings.images.destroy', $key) }}" method="POST"

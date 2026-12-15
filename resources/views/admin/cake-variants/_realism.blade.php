@@ -2,7 +2,6 @@
 @php
     $flavorNames = collect($flavors)->map(fn ($list) => $list->pluck('name', 'id'));
     $photosBySlot = $variant->flavorImages->groupBy(fn ($photo) => "{$photo->layer_no}-{$photo->flavor_type}");
-    $fileInput = 'w-full text-sm text-ink/90 file:mr-3 file:rounded-full file:border-0 file:bg-petal file:px-4 file:py-2 file:text-xs file:font-medium file:text-brand hover:file:bg-brand-soft';
 @endphp
 
 <div class="mt-6 grid gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
@@ -19,9 +18,7 @@
 
         <form action="{{ route('admin.cake-variants.shading.update', $variant) }}" method="POST" enctype="multipart/form-data" class="mt-4 space-y-3">
             @csrf
-            <label for="shading" class="sr-only">Shading image</label>
-            <input id="shading" type="file" name="shading" accept="image/png,image/webp" required class="{{ $fileInput }}">
-            <button type="submit" class="btn-outline btn-sm w-full">{{ $variant->shading_image ? 'Replace shading' : 'Upload shading' }}</button>
+            <x-admin.file-drop id="shading" name="shading" accept="image/png,image/webp" required :auto="true" :text="$variant->shading_image ? 'Drop a new shading image' : 'Drop the shading image here'" hint="PNG or WebP. Uploads as soon as you pick it." />
         </form>
 
         @if ($variant->shading_image)
@@ -70,8 +67,7 @@
                 @endforeach
             </div>
             <div class="sm:col-span-2">
-                <label for="photo" class="sr-only">Photo</label>
-                <input id="photo" type="file" name="photo" accept="image/png,image/jpeg,image/webp" required class="{{ $fileInput }}">
+                <x-admin.file-drop id="photo" name="photo" required />
             </div>
             <div class="sm:col-span-2">
                 <button type="submit" class="btn btn-sm">Upload photo</button>

@@ -20,12 +20,15 @@ class DashboardController extends Controller
         $today = now()->toDateString();
         $flavors = SpongeFlavor::where('is_active', true)->get()->concat(CreamFlavor::where('is_active', true)->get());
 
+        // The last 7 days, today included; cancelled orders don't count as sales.
+        $week = Order::where('status', '!=', 'cancelled')->where('created_at', '>=', now()->subDays(6)->startOfDay());
+
         return view('admin.dashboard', [
             'stats' => [
                 ['label' => 'Orders waiting', 'value' => Order::where('status', 'pending')->count(), 'route' => 'admin.orders.index'],
                 ['label' => 'To deliver today', 'value' => Order::where('status', 'pending')->whereDate('delivery_date', $today)->count(), 'route' => 'admin.orders.index'],
-                ['label' => 'Flavors on the menu', 'value' => $flavors->count(), 'route' => 'admin.cake-visuals.index'],
-                ['label' => 'Designs on sale', 'value' => CakeDesign::where('is_active', true)->count(), 'route' => 'admin.designs.index'],
+                ['label' => 'Orders in the last 7 days', 'value' => (clone $week)->count(), 'route' => 'admin.orders.index', 'params' => ['tab' => 'all']],
+                ['label' => 'Sales in the last 7 days', 'value' => '৳'.number_format((float) (clone $week)->sum('total')), 'route' => 'admin.orders.index', 'params' => ['tab' => 'all']],
             ],
             // [what, done, why it matters, where to fix it, required for the shop to look right]
             'checklist' => [

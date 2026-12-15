@@ -149,6 +149,25 @@ test('an SVG logo is cleaned, and the banner must be a photo', function () {
     $this->post(route('admin.settings.images.update', 'nothing'), ['image' => $svg])->assertNotFound();
 });
 
+test('a PNG whose metadata carries SVG text is still taken as a PNG', function () {
+    Storage::fake('public');
+    $this->actingAs($this->admin);
+
+    // Design tools sometimes keep the logo's SVG source in a PNG text chunk, right after the header.
+    $image = imagecreatetruecolor(300, 140);
+    ob_start();
+    imagepng($image);
+    $png = (string) ob_get_clean();
+    $text = "Source\0".'<svg width="716" height="716" viewBox="0 0 716 716"></svg>';
+    $chunk = pack('N', strlen($text)).'tEXt'.$text.pack('N', crc32('tEXt'.$text));
+    $png = substr($png, 0, 33).$chunk.substr($png, 33);
+
+    $file = UploadedFile::fake()->createWithContent('logo.png', $png);
+    $this->post(route('admin.settings.images.update', 'logo'), ['image' => $file])->assertSessionHasNoErrors();
+
+    expect(app(SiteSettings::class)->imagePath('logo'))->toStartWith('storage/cake-site/')->not->toEndWith('.svg');
+});
+
 test('the shop works with the original pictures and words before anything is set', function () {
     expect(SiteSetting::count())->toBe(0);
 

@@ -46,12 +46,30 @@
         </table>
     </div>
 
-    <section class="panel mt-6 max-w-xl p-4">
-        <h2 class="text-lg font-bold">Add a size</h2>
-        <form action="{{ route('admin.sizes.store') }}" method="POST" class="mt-6 space-y-5">
-            @csrf
-            @include('admin.sizes._fields', ['size' => null])
-            <button type="submit" class="btn">Add size</button>
-        </form>
-    </section>
+    <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
+        <section class="panel p-4">
+            <h2 class="text-lg font-bold">Add a size</h2>
+            <form action="{{ route('admin.sizes.store') }}" method="POST" class="mt-6 space-y-5">
+                @csrf
+                @include('admin.sizes._fields', ['size' => null])
+                <button type="submit" class="btn">Add size</button>
+            </form>
+        </section>
+
+        <section class="panel p-4" aria-labelledby="photo-cake-heading">
+            <h2 id="photo-cake-heading" class="text-lg font-bold">Photo cake</h2>
+            <p class="admin-hint mt-1">Customers can upload their own picture to print on the cake's top. This is added to the cake's price; 0 means no extra charge.</p>
+            <form action="{{ route('admin.sizes.photo-cake-price') }}" method="POST" class="mt-6 space-y-5">
+                @csrf
+                @method('PUT')
+                <div>
+                    <label for="photo_cake_price" class="label">Extra price for a photo cake (৳)</label>
+                    <input id="photo_cake_price" name="photo_cake_price" type="number" min="0" step="0.01" inputmode="decimal" required
+                           value="{{ old('photo_cake_price', $photoCakePrice) }}" class="field max-w-48">
+                    @error('photo_cake_price')<p class="mt-1 text-xs text-danger">{{ $message }}</p>@enderror
+                </div>
+                <button type="submit" class="btn">Save photo cake price</button>
+            </form>
+        </section>
+    </div>
 </x-studio-layout>

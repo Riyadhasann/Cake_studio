@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\CakeDesign;
+use App\Services\Images\DesignPhoto\ToppingShapes;
 use App\Services\PublicUploads;
 use Illuminate\Database\Seeder;
 
@@ -70,7 +71,7 @@ class CakeDesignSeeder extends Seeder
     /**
      * Stores a design's topping cut-outs and returns them as CakeDesign::$toppings.
      *
-     * @return list<array{image: string, count: int, ring: float, size: float, angle: float}>
+     * @return list<array{image: string, count: int, ring: float, size: float, angle: float, kind: string, color: string}>
      */
     public function toppings(string $name, PublicUploads $uploads): array
     {
@@ -78,8 +79,12 @@ class CakeDesignSeeder extends Seeder
         foreach (self::TOPPINGS[$name] ?? [] as [$file, $count, $ring, $size, $angle]) {
             $picture = __DIR__.'/images/designs/toppings/'.$file;
             if (is_file($picture)) {
-                $image = $uploads->storeContents((string) file_get_contents($picture), 'cake-designs', 'webp');
-                $toppings[] = ['image' => $image, 'count' => $count, 'ring' => $ring, 'size' => $size, 'angle' => $angle];
+                $contents = (string) file_get_contents($picture);
+                $image = $uploads->storeContents($contents, 'cake-designs', 'webp');
+                // What it is (a swirl, a kiss, a ball…), so the 3D cake models it in its color.
+                $cutout = @imagecreatefromstring($contents);
+                $shape = $cutout ? app(ToppingShapes::class)->describe($cutout, $size) : ['kind' => 'cutout', 'color' => '#ffffff'];
+                $toppings[] = ['image' => $image, 'count' => $count, 'ring' => $ring, 'size' => $size, 'angle' => $angle, ...$shape];
             }
         }
 

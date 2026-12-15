@@ -39,6 +39,12 @@ class CakeFitter
         }
         $plate = $across($widest);
 
+        // No stand: the widest rows are the cake's own side, a tall steady band (a stand's plate is only a thin rim).
+        $free = $this->withoutStand($cake, $widest, $across);
+        if ($free) {
+            return $free;
+        }
+
         // The side: rows of (nearly) one width, the widest such run that is long enough and narrower than the plate.
         $tolerance = 0.012 * $width;
         $side = null;
@@ -126,6 +132,84 @@ class CakeFitter
             'r' => min(0.5, max(0.05, $r / $width)),
             'top' => $top / $height,
             'bottom' => max($top + 0.02 * $height, $bottom) / $height,
+            'top_curve' => min(0.3, $topCurve / $height),
+            'bottom_curve' => min(0.3, $bottomCurve / $height),
+        ];
+
+        return [
+            'shares' => array_map(fn (float $v) => round(min(1, max(0, $v)), 3), $shares),
+            'pixels' => ['x' => $x, 'r' => $r, 'center' => (float) $start, 'curve' => $topCurve],
+        ];
+    }
+
+    /**
+     * A cake photographed without a stand: its side is the longest run of (nearly) widest rows, when that run is tall
+     * and nothing (a stem, a foot) hangs far below it. Below it the outline is the front half of the bottom's ellipse: its lowest point in the middle is
+     * the bottom edge in front, and the top's ellipse curves a little less than the bottom's (it is nearer the eye).
+     * Null when the widest rows are a thin rim (a stand's plate).
+     *
+     * @param  Cake  $cake
+     * @param  callable(int): int  $across
+     * @return array{shares: array<string, float>, pixels: FitPixels}|null
+     */
+    private function withoutStand(array $cake, int $widest, callable $across): ?array
+    {
+        ['width' => $width, 'height' => $height, 'left' => $left, 'right' => $right, 'mask' => $mask] = $cake;
+        // The longest run of (nearly) widest rows: toppings round the rim can be as wide as the side, but not as tall.
+        $plate = $across($widest);
+        [$start, $end] = [-1, -2];
+        for ($y = 0, $from = null; $y <= $height; $y++) {
+            if ($y < $height && $across($y) >= 0.97 * $plate) {
+                $from ??= $y;
+            } elseif ($from !== null) {
+                if ($y - 1 - $from > $end - $start) {
+                    [$start, $end] = [$from, $y - 1];
+                }
+                $from = null;
+            }
+        }
+        if ($end - $start + 1 < 0.12 * $height) {
+            return null;
+        }
+
+        $widths = [];
+        $middles = [];
+        for ($y = $start; $y <= $end; $y++) {
+            $widths[] = $across($y);
+            $middles[] = ($left[$y] + $right[$y]) / 2;
+        }
+        $r = Pixels::median($widths) / 2;
+        $x = Pixels::median($middles);
+
+        // The lowest point of the outline round the middle column.
+        $lowest = $end;
+        foreach (array_keys($mask) as $p) {
+            if (abs($p % $width - $x) <= max(1, 0.02 * $width)) {
+                $lowest = max($lowest, intdiv($p, $width));
+            }
+        }
+        // A stand's stem and foot hang far below its plate; a cake's own bottom curves away within its radius.
+        $deepest = $height - 1;
+        while ($deepest > $end && $left[$deepest] < 0) {
+            $deepest--;
+        }
+        if ($deepest - $end > 0.15 * $height) {
+            return null;
+        }
+        // Toppings round the rim hide the top's own edge, so its curve is taken from the bottom's.
+        $bottomCurve = min(0.6 * $r, max(1.0, $lowest - $end));
+        $topCurve = $bottomCurve * self::TOP_CURVE / self::BOTTOM_CURVE;
+        $top = $start + $topCurve;
+        $bottom = (float) $lowest;
+        if ($bottom - $top < 0.05 * $height) {
+            return null;
+        }
+
+        $shares = [
+            'x' => $x / $width,
+            'r' => min(0.5, max(0.05, $r / $width)),
+            'top' => $top / $height,
+            'bottom' => $bottom / $height,
             'top_curve' => min(0.3, $topCurve / $height),
             'bottom_curve' => min(0.3, $bottomCurve / $height),
         ];

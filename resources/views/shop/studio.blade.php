@@ -680,8 +680,8 @@
                         photo: this.photoTopUrl,
                         layers: this.layers.map(layer => ({ sponge: surface(this.sponges, layer.sponge_id), cream: surface(this.creams, layer.cream_id) })),
                         // A picked design is drawn instead of the layers' outside: its cover photo, where the cake sits in it, its toppings,
-                        // and its turn of photos (each side then wears the photo taken of it).
-                        design: this.selectedDesign ? { image: this.selectedDesign.frames[0], frames: this.selectedDesign.frames, fit: this.selectedDesign.fit, toppings: this.selectedDesign.toppings ?? [], topImage: this.selectedDesign.top_image ?? null } : null,
+                        // its turn of photos (each side then wears the photo taken of it) and its photo from above (the top wears it).
+                        design: this.selectedDesign ? { image: this.selectedDesign.frames[0], frames: this.selectedDesign.frames, fit: this.selectedDesign.fit, toppings: this.selectedDesign.toppings ?? [], topImage: this.selectedDesign.top_image ?? null, topPhoto: this.selectedDesign.top_photo ?? null, topFit: this.selectedDesign.top_fit ?? null } : null,
                     };
                 },
                 // The layers from the top of the cake down, with their index, for the summary.

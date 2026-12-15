@@ -1,17 +1,51 @@
 <x-studio-layout title="Orders" :admin="true">
     <div x-data="ordersAdmin()" @keydown.escape.window="closeCancel()">
 
-        <x-admin.header title="Orders" description="Every order, newest first. Mark an order delivered when it leaves the shop, or cancel it with a reason the customer sees when they track it." />
+        <x-admin.header title="Orders" description="Waiting orders come first, soonest delivery at the top. Mark an order delivered when it leaves the shop, or cancel it with a reason the customer sees when they track it." />
 
         <x-admin.alerts />
 
+        {{-- Tabs by status, and a search over number, name and phone --}}
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <nav class="flex flex-wrap gap-1.5" aria-label="Orders by status">
+                @foreach (['waiting' => 'Waiting', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled', 'all' => 'All'] as $key => $label)
+                    <a href="{{ route('admin.orders.index', array_filter(['tab' => $key, 'q' => $search])) }}"
+                       @class(['inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors',
+                               'border-primary bg-primary text-white' => $tab === $key,
+                               'border-border bg-white text-text-secondary hover:border-primary hover:text-primary' => $tab !== $key])
+                       @if ($tab === $key) aria-current="page" @endif>
+                        {{ $label }}
+                        <span @class(['rounded-full px-2 text-xs', 'bg-white/25' => $tab === $key, 'bg-bg-muted' => $tab !== $key])>{{ $counts[$key] }}</span>
+                    </a>
+                @endforeach
+            </nav>
+
+            <form method="GET" action="{{ route('admin.orders.index') }}" class="flex gap-2" role="search">
+                <input type="hidden" name="tab" value="{{ $tab }}">
+                <label for="order-search" class="sr-only">Search orders</label>
+                <input id="order-search" type="search" name="q" value="{{ $search }}" placeholder="Order #, name or phone" class="field w-60">
+                <button type="submit" class="btn-outline btn-sm">Search</button>
+                @if ($search !== '')
+                    <a href="{{ route('admin.orders.index', ['tab' => $tab]) }}" class="self-center text-sm font-semibold text-text-secondary underline underline-offset-4 hover:text-primary">Clear</a>
+                @endif
+            </form>
+        </div>
+
         @if ($orders->isEmpty())
-            <div class="admin-card mt-6 text-center">
-                <p class="font-semibold">No orders yet</p>
-                <p class="admin-hint mt-1">New orders appear here as soon as a customer checks out.</p>
+            <div class="admin-card mt-4 text-center">
+                @if ($search !== '')
+                    <p class="font-semibold">No orders match “{{ $search }}”</p>
+                    <p class="admin-hint mt-1">Try the order number, part of the name or the phone number{{ $tab !== 'all' ? ', or look under All' : '' }}.</p>
+                @elseif ($counts['all'] === 0)
+                    <p class="font-semibold">No orders yet</p>
+                    <p class="admin-hint mt-1">New orders appear here as soon as a customer checks out.</p>
+                @else
+                    <p class="font-semibold">{{ $tab === 'waiting' ? 'Nothing waiting' : 'No '.$tab.' orders' }}</p>
+                    <p class="admin-hint mt-1">{{ $tab === 'waiting' ? 'Every order is delivered or cancelled. New orders appear here.' : 'They appear here once you mark them.' }}</p>
+                @endif
             </div>
         @else
-            <div class="panel mt-6 overflow-x-auto">
+            <div class="panel mt-4 overflow-x-auto">
                 <table class="w-full min-w-[56rem] text-left text-sm">
                     <thead class="bg-petal text-xs font-medium tracking-wide text-ink/80">
                         <tr>
@@ -74,12 +108,9 @@
                                 </td>
 
                                 <td class="px-5 py-4">
+                                    {{ $order->delivery_date?->format('D, M j') ?? 'No date' }}
                                     @if ($order->delivered_at)
-                                        <span class="font-medium text-sage">Delivered</span><br>
-                                        {{ $order->delivered_at->format('D, M j, g:ia') }}<br>
-                                        <span class="text-xs text-ink/80">Requested: {{ $order->delivery_date?->format('M j') ?? '—' }}</span>
-                                    @else
-                                        {{ $order->delivery_date?->format('D, M j') ?? '—' }}
+                                        <span class="mt-1 block text-xs text-ink/80">Left the shop {{ $order->delivered_at->format('M j, g:ia') }}</span>
                                     @endif
                                 </td>
 
@@ -119,6 +150,25 @@
                     </tbody>
                 </table>
             </div>
+
+            @if ($orders->hasPages())
+                <nav class="mt-4 flex items-center justify-between gap-3 text-sm" aria-label="Pages">
+                    <p class="text-text-secondary">Orders {{ $orders->firstItem() }}–{{ $orders->lastItem() }} of {{ $orders->total() }}</p>
+                    <div class="flex gap-2">
+                        @if ($orders->onFirstPage())
+                            <span class="btn-outline btn-sm pointer-events-none opacity-40">Previous</span>
+                        @else
+                            <a href="{{ $orders->previousPageUrl() }}" class="btn-outline btn-sm" rel="prev">Previous</a>
+                        @endif
+                        <span class="self-center text-text-secondary">Page {{ $orders->currentPage() }} of {{ $orders->lastPage() }}</span>
+                        @if ($orders->hasMorePages())
+                            <a href="{{ $orders->nextPageUrl() }}" class="btn-outline btn-sm" rel="next">Next</a>
+                        @else
+                            <span class="btn-outline btn-sm pointer-events-none opacity-40">Next</span>
+                        @endif
+                    </div>
+                </nav>
+            @endif
         @endif
 
         {{-- Cancel modal --}}

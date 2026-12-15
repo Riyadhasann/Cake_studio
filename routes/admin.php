@@ -42,16 +42,20 @@ Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])->prefix('admin
     Route::post('cake-images/{type}/order', [CakeVisualController::class, 'reorder'])->whereIn('type', ['sponge', 'cream'])->name('cake-visuals.reorder');
     Route::get('designs', [CakeDesignController::class, 'index'])->name('designs.index');
     Route::post('designs', [CakeDesignController::class, 'store'])->name('designs.store');
+    Route::get('designs/{design}', [CakeDesignController::class, 'edit'])->whereNumber('design')->name('designs.edit');
     Route::put('designs/{design}', [CakeDesignController::class, 'update'])->whereNumber('design')->name('designs.update');
     Route::put('designs/{design}/fit', [CakeDesignController::class, 'updateFit'])->whereNumber('design')->name('designs.fit');
     Route::post('designs/{design}/fit-from-photo', [CakeDesignController::class, 'fitFromPhoto'])->whereNumber('design')->name('designs.fit-from-photo');
-    Route::delete('designs/{design}/toppings/{index}', [CakeDesignController::class, 'destroyTopping'])->whereNumber(['design', 'index'])->name('designs.toppings.destroy');
+    Route::put('designs/{design}/toppings', [CakeDesignController::class, 'updateToppings'])->whereNumber('design')->name('designs.toppings.update');
+    Route::post('designs/{design}/top-photo', [CakeDesignController::class, 'storeTopPhoto'])->whereNumber('design')->name('designs.top-photo.store');
+    Route::delete('designs/{design}/top-photo', [CakeDesignController::class, 'destroyTopPhoto'])->whereNumber('design')->name('designs.top-photo.destroy');
     Route::delete('designs/{design}', [CakeDesignController::class, 'destroy'])->whereNumber('design')->name('designs.destroy');
     Route::post('designs/{design}/frames', [CakeDesignController::class, 'storeFrames'])->whereNumber('design')->name('designs.frames.store');
     Route::delete('designs/{design}/frames/{frame}', [CakeDesignController::class, 'destroyFrame'])->whereNumber(['design', 'frame'])->name('designs.frames.destroy');
     Route::post('cake-images/{type}/{id}/3d', [FlavorSurfaceController::class, 'update'])->whereIn('type', ['sponge', 'cream'])->whereNumber('id')->name('cake-visuals.surface.update');
     Route::delete('cake-images/{type}/{id}/3d', [FlavorSurfaceController::class, 'destroy'])->whereIn('type', ['sponge', 'cream'])->whereNumber('id')->name('cake-visuals.surface.destroy');
 
+    Route::put('sizes/photo-cake-price', [CakeSizeController::class, 'updatePhotoCakePrice'])->name('sizes.photo-cake-price');
     Route::resource('sizes', CakeSizeController::class)
         ->only(['index', 'store', 'edit', 'update', 'destroy'])
         ->whereNumber('size')

@@ -58,11 +58,8 @@
 
     <form action="{{ route('admin.cake-visuals.update', [$type, $item->id]) }}" method="POST" enctype="multipart/form-data" class="mt-3 flex items-center gap-2">
         @csrf
-        <label for="image-{{ $type }}-{{ $item->id }}" class="sr-only">Picture for {{ $item->name }}</label>
-        <input id="image-{{ $type }}-{{ $item->id }}" type="file" name="image" required
-               accept="{{ $type === 'part' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,image/svg+xml,.svg' }}"
-               class="min-w-0 grow text-xs text-ink/90 file:mr-2 file:rounded-full file:border-0 file:bg-petal file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-brand hover:file:bg-brand-soft">
-        <button type="submit" class="btn btn-sm shrink-0 px-4">{{ $item->layer_image ? 'Replace' : 'Upload' }}</button>
+        <x-admin.file-drop id="image-{{ $type }}-{{ $item->id }}" name="image" required :auto="true" class="w-full"
+                           accept="{{ $type === 'part' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,image/svg+xml,.svg' }}" :text="$item->layer_image ? 'Drop a new picture to replace it' : 'Drop its picture here'" />
     </form>
 
     @if ($item->layer_image)
