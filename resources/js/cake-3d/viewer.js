@@ -46,6 +46,7 @@ export const DESIGN_SHADE = 0.15; // how much a design's side darkens as it turn
 export const TOPPING_SINK = 0.08; // how much of a topping's picture sits below the top (it is pressed into the cream)
 export const DESIGN_SPIN = 1.6; // turning speed of a design (OrbitControls units: 2 = one turn in 30 s)
 export const PLAIN_SPIN = 2; // turning speed of the plain cake (same units; one turn in 30 s)
+export const DESIGN_TILT = false; // true = a design with a top photo can be dragged up/down to look at its top; false = every design is held at its photo's height (an up/down swipe scrolls the page)
 export const DESIGN_TURN = 1; // which way a turn of photos goes round: 1 = each next photo shows the side that was on the right, -1 = on the left
 export const TURN_BLEND = 0.35; // how wide (radians, at most) neighbouring photos of a turn cross-fade into each other
 export const PHOTO_TOP = 0.995; // a photo cake's printed picture: its radius as a share of the cake's (it covers the whole top and curves over the rounded edge)
@@ -120,7 +121,7 @@ export function createCakeViewer(container) {
     controls.enablePan = false;
     // The plain cake can be dragged up and down too, between the top and the front views (a swipe on it then tilts
     // instead of scrolling the page). A design is held at its photo's height (lockTilt): an up or down swipe scrolls.
-    // A design with a photo of its top can be tilted from its photo's height up to the top view.
+    // With DESIGN_TILT, a design with a photo of its top can be tilted from its photo's height up to the top view.
     controls.minPolarAngle = VIEWS.top;
     controls.maxPolarAngle = VIEWS.front;
     renderer.domElement.style.touchAction = 'none';
@@ -375,7 +376,7 @@ export function createCakeViewer(container) {
         if (photo) phiGoal = built.viewPhi; // a new fit can change it
         else if (shownDesign) phiGoal = VIEWS.angle; // back to the plain cake's usual angle
         shownDesign = photo ? design.image : null;
-        designTilts = Boolean(photo && built.tilts);
+        designTilts = DESIGN_TILT && Boolean(photo && built.tilts);
         spinning = (photo ? !stillDesign : AUTO_ROTATE) && !reduceMotion;
         clearTimeout(resumeTimer);
         controls.autoRotate = spinning;
@@ -564,8 +565,9 @@ function addStand(group, radius) {
 
 /** Where a cake sits in a design photo when the admin hasn't fitted it: the bundled photos' average. */
 const DEFAULT_FIT = { x: 0.5, r: 0.4, top: 0.35, bottom: 0.65, top_curve: 0.065, bottom_curve: 0.085 };
-// Where the round top sits in a design's top photo when unmeasured (CakeDesign::DEFAULT_TOP_FIT): middle, radius, turn.
-const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0 };
+// Where the round top sits in a design's top photo when unmeasured (CakeDesign::DEFAULT_TOP_FIT): middle, radius, turn,
+// and oval (its height per width: less than 1 when the photo was taken a little from the side).
+const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0, oval: 1 };
 
 /**
  * A finished design: the photo projected back onto the cake it shows. Each point of the side takes the photo's
@@ -655,7 +657,7 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
             const z = topPosition.getZ(i) / radius;
             const px = x * Math.cos(a) - z * Math.sin(a);
             const py = x * Math.sin(a) + z * Math.cos(a);
-            topUv.setXY(i, ...uvAt(tf.x + tf.r * px, tf.y + tf.r * across * py));
+            topUv.setXY(i, ...uvAt(tf.x + tf.r * px, tf.y + tf.r * across * tf.oval * py));
         }
         topMap = topPhoto.texture.clone();
         topMap.wrapS = topMap.wrapT = THREE.ClampToEdgeWrapping;

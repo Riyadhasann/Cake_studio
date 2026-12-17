@@ -97,6 +97,7 @@ class CakeDesignController extends Controller
                 'y' => (float) $request->input('top_y'),
                 'r' => (float) $request->input('top_r'),
                 'turn' => (float) $request->input('top_turn'),
+                'oval' => (float) $request->input('top_oval', 1),
             ];
             if ($topFit !== $design->topFitOrDefault()) {
                 // The toppings were placed by the old circle: read them again with the new one.

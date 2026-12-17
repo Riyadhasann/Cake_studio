@@ -86,7 +86,7 @@ class DesignPhotoReader
         $photo = $this->open($file, self::TOP_READ_SIZE);
 
         return $photo ? $this->shapes->findOnTop($photo, [
-            'x' => $fit['x'] ?? 0.5, 'y' => $fit['y'] ?? 0.5, 'r' => $fit['r'] ?? 0.45, 'turn' => $fit['turn'] ?? 0.0,
+            'x' => $fit['x'] ?? 0.5, 'y' => $fit['y'] ?? 0.5, 'r' => $fit['r'] ?? 0.45, 'turn' => $fit['turn'] ?? 0.0, 'oval' => $fit['oval'] ?? 1.0,
         ]) : [];
     }
 

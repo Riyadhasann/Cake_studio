@@ -50,7 +50,7 @@
                         </form>
                         <p class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
                             <span class="chip">{{ $sides > 1 ? $sides.' side photos · every side photographed' : '1 side photo · back mirrored' }}</span>
-                            <span class="chip">{{ $design->top_photo ? 'Top photo · can be seen from above' : 'No top photo' }}</span>
+                            <span class="chip">{{ $design->top_photo ? 'Top photo · the top wears it' : 'No top photo' }}</span>
                         </p>
                     </div>
                 </div>
@@ -95,7 +95,7 @@
                                         <img src="{{ asset($design->top_photo) }}" alt="{{ $design->name }} from above" class="block h-auto w-full" x-ref="topPhoto"
                                              @load="topAspect = $event.target.naturalWidth / $event.target.naturalHeight">
                                         <svg class="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" fill="none">
-                                            <ellipse :cx="top.x * 100" :cy="top.y * 100" :rx="top.r * 100" :ry="top.r * topAspect * 100" stroke="#0ea5e9" stroke-width="2" vector-effect="non-scaling-stroke" />
+                                            <ellipse :cx="top.x * 100" :cy="top.y * 100" :rx="top.r * 100" :ry="top.r * topAspect * top.oval * 100" stroke="#0ea5e9" stroke-width="2" vector-effect="non-scaling-stroke" />
                                             <ellipse :cx="frontMark.x" :cy="frontMark.y" rx="3" :ry="3 * topAspect" fill="#0ea5e9" />
                                         </svg>
                                     </div>
@@ -114,7 +114,7 @@
                                     </div>
                                 </div>
                             @else
-                                <p class="admin-hint mt-3">Without one, the top is read from the front photo and customers see the cake from the side only. With one, they can tilt it to look down on the top.</p>
+                                <p class="admin-hint mt-3">Without one, the top is read from the front photo. With one, the 3D cake's top wears this photo and its toppings are read off it.</p>
                                 <form action="{{ route('admin.designs.top-photo.store', $design) }}" method="POST" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-3">
                                     @csrf
                                     <x-admin.file-drop id="top-{{ $design->id }}" name="top_photo" required :auto="true" class="w-full" text="Drop the top photo here, or click to choose" />
@@ -131,8 +131,11 @@
                             <form action="{{ route('admin.designs.fit', $design) }}" method="POST" class="mt-4 grid gap-4 sm:grid-cols-2">
                                 @csrf
                                 @method('PUT')
+                                {{-- While adjusting by hand the pictures stay pinned above the sliders (smaller, side by side), so every change shows as it is made --}}
+                                <div class="grid min-w-0 gap-4 sm:col-span-2"
+                                     :class="adjusting ? '{{ $design->top_photo ? 'grid-cols-3 max-w-3xl' : 'grid-cols-2 max-w-xl' }} sticky top-16 z-20 mx-auto w-full gap-2! rounded-xl border border-line bg-white/95 p-2 shadow-lift backdrop-blur lg:top-3' : 'sm:grid-cols-2'">
                                 <figure class="min-w-0">
-                                    <figcaption class="mb-1.5 text-xs font-bold text-ink">Front photo <span class="font-medium text-ink/80">· blue: where the cake was found</span></figcaption>
+                                    <figcaption class="mb-1.5 text-xs font-bold text-ink">Front photo <span x-show="!adjusting" class="font-medium text-ink/80">· blue: where the cake was found</span></figcaption>
                                     <div class="relative overflow-hidden rounded-xl border border-line bg-white">
                                         <img src="{{ asset($cover->image) }}" alt="{{ $design->name }}" class="block h-auto w-full">
                                         <svg class="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" fill="none">
@@ -146,20 +149,30 @@
                                     </div>
                                 </figure>
                                 <figure class="min-w-0">
-                                    <figcaption class="mb-1.5 text-xs font-bold text-ink">3D cake <span class="font-medium text-ink/80">· as customers see it</span></figcaption>
+                                    <figcaption class="mb-1.5 text-xs font-bold text-ink">3D cake <span x-show="!adjusting" class="font-medium text-ink/80">· as customers see it</span></figcaption>
                                     <div class="stage-3d relative aspect-square overflow-hidden rounded-xl border border-line">
                                         <div x-ref="stage" class="absolute inset-0 cursor-grab active:cursor-grabbing" tabindex="0" role="group" aria-roledescription="3D cake"
-                                             aria-label="{{ $design->name }} in 3D. Drag, or use the arrow keys, to turn it{{ $design->top_photo ? ' or tilt it to look at the top' : '' }}."></div>
+                                             aria-label="{{ $design->name }} in 3D. Drag, or use the arrow keys, to turn it."></div>
                                         <p x-show="status3d" x-text="status3d" x-cloak class="absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-xs font-semibold text-ink/80"></p>
                                     </div>
-                                    <div class="mt-2 flex flex-wrap gap-2">
+                                    <div x-show="!adjusting" class="mt-2 flex flex-wrap gap-2">
                                         <button type="button" @click="front()" :aria-pressed="still" class="chip" :class="still && 'ring-2 ring-brand'">Front, like the photo</button>
                                         <button type="button" @click="turn()" :aria-pressed="!still" class="chip" :class="!still && 'ring-2 ring-brand'">Turn round</button>
                                     </div>
-                                    @if ($design->top_photo)
-                                        <p class="admin-hint mt-2">Drag up or down to look at the top.</p>
-                                    @endif
                                 </figure>
+                                @if ($design->top_photo)
+                                    <figure x-show="adjusting" x-cloak class="min-w-0">
+                                        <figcaption class="mb-1.5 text-xs font-bold text-ink">Top photo</figcaption>
+                                        <div class="relative overflow-hidden rounded-xl border border-line bg-white">
+                                            <img src="{{ asset($design->top_photo) }}" alt="{{ $design->name }} from above" class="block h-auto w-full">
+                                            <svg class="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" fill="none">
+                                                <ellipse :cx="top.x * 100" :cy="top.y * 100" :rx="top.r * 100" :ry="top.r * topAspect * top.oval * 100" stroke="#0ea5e9" stroke-width="2" vector-effect="non-scaling-stroke" />
+                                                <ellipse :cx="frontMark.x" :cy="frontMark.y" rx="3" :ry="3 * topAspect" fill="#0ea5e9" />
+                                            </svg>
+                                        </div>
+                                    </figure>
+                                @endif
+                                </div>
 
                                 <div class="flex flex-wrap items-center gap-3 sm:col-span-2">
                                     <button type="submit" form="fit-from-photo-{{ $design->id }}" class="btn btn-sm">Measure again</button>
@@ -170,7 +183,7 @@
                                 </div>
 
                                 {{-- Only if an outline is off: the 3D cake follows the sliders before saving --}}
-                                <details class="rounded-xl border border-line bg-white p-3 sm:col-span-2">
+                                <details class="rounded-xl border border-line bg-white p-3 sm:col-span-2" @toggle="adjusting = $el.open; if (adjusting) front()">
                                     <summary class="cursor-pointer text-xs font-bold text-ink">Adjust by hand <span class="font-medium text-ink/80">· only if a blue outline misses the cake</span></summary>
                                     <p class="mt-3 text-xs font-bold uppercase tracking-[0.16em] text-brown">Front photo</p>
                                     <div class="mt-2 grid gap-3 sm:grid-cols-2">
@@ -187,7 +200,7 @@
                                     @if ($design->top_photo)
                                         <p class="mt-4 text-xs font-bold uppercase tracking-[0.16em] text-brown">Top photo</p>
                                         <div class="mt-2 grid gap-3 sm:grid-cols-2">
-                                            @foreach (['x' => ['Middle (across)', 0, 1, 0.002], 'y' => ['Middle (down)', 0, 1, 0.002], 'r' => ['Size', 0.05, 0.75, 0.002], 'turn' => ['Turn (front dot)', -180, 180, 1]] as $key => [$label, $min, $max, $step])
+                                            @foreach (['x' => ['Middle (across)', 0, 1, 0.002], 'y' => ['Middle (down)', 0, 1, 0.002], 'r' => ['Size', 0.05, 0.75, 0.002], 'oval' => ['Oval (squash up/down)', 0.4, 1.6, 0.005], 'turn' => ['Turn (front dot)', -180, 180, 1]] as $key => [$label, $min, $max, $step])
                                                 <label class="block text-xs font-bold text-ink">
                                                     {{ $label }}
                                                     <input type="range" name="top_{{ $key }}" min="{{ $min }}" max="{{ $max }}" step="{{ $step }}" x-model.number="top.{{ $key }}" class="mt-1 w-full accent-brand">
@@ -279,6 +292,7 @@
                 topAspect: 1, // the top photo's width per height
                 defaults: @js(\App\Models\CakeDesign::DEFAULT_FIT),
                 still: true,
+                adjusting: false, // "Adjust by hand" is open: the pictures stay pinned above the sliders
                 status3d: '',
                 // A new ring of toppings (chocolate kisses between the swirls, say): edited in place, then saved.
                 addRing() {
@@ -292,7 +306,7 @@
                 // Where the cake's front is on the top photo (in percent), for the dot.
                 get frontMark() {
                     const a = this.top.turn * Math.PI / 180;
-                    return { x: (this.top.x - this.top.r * Math.sin(a)) * 100, y: (this.top.y + this.top.r * this.topAspect * Math.cos(a)) * 100 };
+                    return { x: (this.top.x - this.top.r * Math.sin(a)) * 100, y: (this.top.y + this.top.r * this.topAspect * this.top.oval * Math.cos(a)) * 100 };
                 },
                 // The front half of the bottom edge.
                 get bottomArc() {

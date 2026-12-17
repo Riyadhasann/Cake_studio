@@ -35,9 +35,10 @@ class CakeDesign extends Model
     /**
      * Where the cake's round top sits in the top photo when nobody measured it: its middle (x as a share of the
      * photo's width, y of its height), its radius (r, a share of the width) and how far (turn, degrees clockwise) the
-     * photo must be turned so the cake's front, the side the cover photo shows, is at the bottom.
+     * photo must be turned so the cake's front, the side the cover photo shows, is at the bottom. oval is its height per
+     * width in pixels: 1 is a circle, less when the photo was taken a little from the side.
      */
-    public const DEFAULT_TOP_FIT = ['x' => 0.5, 'y' => 0.5, 'r' => 0.45, 'turn' => 0.0];
+    public const DEFAULT_TOP_FIT = ['x' => 0.5, 'y' => 0.5, 'r' => 0.45, 'turn' => 0.0, 'oval' => 1.0];
 
     protected $casts = [
         'extra_price' => 'decimal:2',

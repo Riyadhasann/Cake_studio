@@ -229,20 +229,20 @@ test('admin adds a design with side photos and a top photo, whose round top is f
 
     $design = CakeDesign::sole();
     expect($design->top_photo)->toStartWith('storage/cake-designs/')
-        ->and($design->topFitOrDefault())->toEqualWithDelta(['x' => 0.5, 'y' => 0.5, 'r' => 0.35, 'turn' => 0.0], 0.02);
+        ->and($design->topFitOrDefault())->toEqualWithDelta(['x' => 0.5, 'y' => 0.5, 'r' => 0.35, 'turn' => 0.0, 'oval' => 1.0], 0.02);
     Storage::disk('public')->assertExists(substr($design->top_photo, strlen('storage/')));
 
     $page = $this->get(route('cake-studio.index'))->viewData('designs')->first();
     expect($page['top_photo'])->toBe(asset($design->top_photo))
         ->and($page['top_fit'])->toEqual($design->topFitOrDefault());
 
-    $this->actingAs($this->admin)->get(route('admin.designs.edit', $design))->assertOk()->assertSee('Top photo · can be seen from above');
+    $this->actingAs($this->admin)->get(route('admin.designs.edit', $design))->assertOk()->assertSee('Top photo · the top wears it');
 });
 
 test('admin adds, adjusts, replaces and removes a top photo', function () {
     $design = designWithPhotos('Drip');
     $fit = ['x' => 0.49, 'r' => 0.42, 'top' => 0.34, 'bottom' => 0.65, 'top_curve' => 0.05, 'bottom_curve' => 0.08];
-    $top = ['top_x' => 0.48, 'top_y' => 0.52, 'top_r' => 0.4, 'top_turn' => 90];
+    $top = ['top_x' => 0.48, 'top_y' => 0.52, 'top_r' => 0.4, 'top_turn' => 90, 'top_oval' => 0.8];
 
     // Without a top photo there is no top fit to save
     $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top])->assertSessionHasNoErrors();
@@ -255,8 +255,9 @@ test('admin adds, adjusts, replaces and removes a top photo', function () {
     $first = $design->fresh()->top_photo;
 
     $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top])->assertSessionHasNoErrors();
-    expect($design->fresh()->topFitOrDefault())->toEqual(['x' => 0.48, 'y' => 0.52, 'r' => 0.4, 'turn' => 90.0]);
+    expect($design->fresh()->topFitOrDefault())->toEqual(['x' => 0.48, 'y' => 0.52, 'r' => 0.4, 'turn' => 90.0, 'oval' => 0.8]);
     $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top, 'top_turn' => 400])->assertSessionHasErrors('top_turn');
+    $this->actingAs($this->admin)->put(route('admin.designs.fit', $design), [...$fit, ...$top, 'top_oval' => 3])->assertSessionHasErrors('top_oval');
 
     // Replacing it deletes the old file
     $this->actingAs($this->admin)->post(route('admin.designs.top-photo.store', $design), ['top_photo' => topPhotoUpload()])->assertSessionHasNoErrors();

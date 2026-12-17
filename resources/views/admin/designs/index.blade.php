@@ -21,7 +21,7 @@
             </li>
             <li class="inset-box p-3">
                 <p class="font-bold"><span class="text-primary">3</span> · Top</p>
-                <p class="admin-hint mt-1">Straight down onto the cake, with its front at the bottom of the photo. Optional: lets customers look down on it.</p>
+                <p class="admin-hint mt-1">Straight down onto the cake, with its front at the bottom of the photo. Optional: the 3D cake's top wears it.</p>
             </li>
         </ol>
         <p class="admin-hint mt-3">PNG, JPG or WebP, the cake alone on a plain or see-through background. One front photo is enough to start: the back is then its mirror image.</p>

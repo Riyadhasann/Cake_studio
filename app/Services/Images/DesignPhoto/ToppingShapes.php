@@ -79,7 +79,7 @@ class ToppingShapes
      * Toppings of one kind evenly spaced round one ring become one ring of them. Toppings the same color as the top
      * can't be told from it: the admin adds those as a ring.
      *
-     * @param  array{x: float, y: float, r: float, turn: float}  $fit  where the round top is (CakeDesign::DEFAULT_TOP_FIT)
+     * @param  array{x: float, y: float, r: float, turn: float, oval?: float}  $fit  where the round top is (CakeDesign::DEFAULT_TOP_FIT)
      * @return list<TopTopping>
      */
     public function findOnTop(GdImage $photo, array $fit): array
@@ -97,16 +97,17 @@ class ToppingShapes
         $cx = $fit['x'] * $width;
         $cy = $fit['y'] * $height;
         $radius = $fit['r'] * $width;
-        if ($radius < 10) {
+        $tall = $radius * ($fit['oval'] ?? 1.0); // the top's radius down the photo: less when it was taken a little from the side
+        if ($radius < 10 || $tall < 10) {
             return [];
         }
 
         // The top's own color: the median of its middle (a ring of toppings sits further out).
         $inside = [];
         $middle = [[], [], []];
-        for ($y = max(0, (int) ($cy - $radius)); $y <= min($height - 1, (int) ($cy + $radius)); $y++) {
+        for ($y = max(0, (int) ($cy - $tall)); $y <= min($height - 1, (int) ($cy + $tall)); $y++) {
             for ($x = max(0, (int) ($cx - $radius)); $x <= min($width - 1, (int) ($cx + $radius)); $x++) {
-                $out = (($x - $cx) ** 2 + ($y - $cy) ** 2) / ($radius * $radius);
+                $out = (($x - $cx) / $radius) ** 2 + (($y - $cy) / $tall) ** 2;
                 if ($out <= 0.97 ** 2) {
                     $color = Pixels::pixel($small, $x, $y);
                     $inside[$y * $width + $x] = $color;
@@ -148,7 +149,7 @@ class ToppingShapes
                 $ys = array_map(fn (int $p) => intdiv($p, $width), $piece);
                 $boxW = max($xs) - min($xs) + 1 + 2 * $wear;
                 $boxH = max($ys) - min($ys) + 1 + 2 * $wear;
-                $area = $boxW * $boxH * (count($piece) / ((max($xs) - min($xs) + 1) * (max($ys) - min($ys) + 1))) / (M_PI * $radius * $radius);
+                $area = $boxW * $boxH * (count($piece) / ((max($xs) - min($xs) + 1) * (max($ys) - min($ys) + 1))) / (M_PI * $radius * $tall);
                 // Specks, whole bands and long thin pieces (lines, writing) are not toppings.
                 if ($area < self::MIN_AREA || $area > self::MAX_AREA || max($boxW, $boxH) > 2.2 * min($boxW, $boxH)) {
                     continue;
@@ -163,7 +164,7 @@ class ToppingShapes
 
                 // Where it is, as across (to the right) and toward (the front) in radii, turned back by the photo's turn.
                 $px = (array_sum($xs) / count($xs) - $cx) / $radius;
-                $py = (array_sum($ys) / count($ys) - $cy) / $radius;
+                $py = (array_sum($ys) / count($ys) - $cy) / $tall;
                 $a = deg2rad($fit['turn']);
                 $across = $px * cos($a) + $py * sin($a);
                 $toward = -$px * sin($a) + $py * cos($a);
