@@ -44,19 +44,27 @@
                                 <input type="checkbox" name="is_active" value="1" @checked($design->is_active) class="size-4 accent-brand">
                                 Customers can pick it
                             </label>
+                            @if ($sides > 1)
+                                <label class="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
+                                    <input type="hidden" name="is_turn" value="0">
+                                    <input type="checkbox" name="is_turn" value="1" @checked($design->is_turn) class="size-4 accent-brand">
+                                    The side photos go round the cake (360°)
+                                    <span class="font-medium text-ink/70">· off: the extra photos are only pictures, the 3D back mirrors the front</span>
+                                </label>
+                            @endif
                             <div class="flex justify-end">
                                 <button type="submit" class="btn-outline btn-sm">Save</button>
                             </div>
                         </form>
                         <p class="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-                            <span class="chip">{{ $sides > 1 ? $sides.' side photos · every side photographed' : '1 side photo · back mirrored' }}</span>
+                            <span class="chip">{{ $design->spins() ? $sides.' side photos · every side photographed' : ($sides > 1 ? $sides.' side photos · not a turn, back mirrored' : '1 side photo · back mirrored') }}</span>
                             <span class="chip">{{ $design->top_photo ? 'Top photo · the top wears it' : 'No top photo' }}</span>
                         </p>
                     </div>
                 </div>
 
                 @if ($cover)
-                    <div x-data="designFit(@js($design->fitOrDefault()), @js($design->topFitOrDefault()), @js(['image' => asset($cover->image), 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(), 'topImage' => $design->top_image ? asset($design->top_image) : null, 'topPhoto' => $design->top_photo ? asset($design->top_photo) : null, 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList())]))"
+                    <div x-data="designFit(@js($design->fitOrDefault()), @js($design->topFitOrDefault()), @js(['image' => asset($cover->image), 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(), 'turn' => $design->spins(), 'frameFits' => $design->frameFits(), 'topImage' => $design->top_image ? asset($design->top_image) : null, 'topPhoto' => $design->top_photo ? asset($design->top_photo) : null, 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList())]))"
                          class="mt-5 grid gap-4 lg:grid-cols-2">
                         {{-- Step 1: the sides --}}
                         <div class="rounded-xl border border-line bg-white p-4">
@@ -66,7 +74,7 @@
                                     <li class="relative">
                                         <img src="{{ asset($frame->image) }}" alt="{{ $design->name }}, side photo {{ $loop->iteration }}" class="cake-scene size-20 rounded-xl border border-line object-contain px-3 pt-2 pb-3">
                                         <span class="absolute inset-x-1 bottom-1 rounded-full bg-cocoa/85 px-1.5 text-center text-[0.6rem] font-bold text-white">
-                                            {{ $loop->first ? 'Front' : round($loop->index * 360 / $sides).'°' }}
+                                            {{ $loop->first ? 'Front' : ($design->spins() ? round($loop->index * 360 / $sides).'°' : 'Photo '.$loop->iteration) }}
                                         </span>
                                         @if ($sides > 1)
                                             <form action="{{ route('admin.designs.frames.destroy', [$design, $frame]) }}" method="POST" class="absolute -right-1.5 -top-1.5">
@@ -83,7 +91,7 @@
                                 @csrf
                                 <x-admin.file-drop id="frames-{{ $design->id }}" name="frames[]" :multiple="true" required :auto="true" class="w-full" text="Drop more side photos here, or click to choose" />
                             </form>
-                            <p class="admin-hint mt-2">Added after the last one. The photos are spaced evenly round the cake, so keep the steps between them the same.</p>
+                            <p class="admin-hint mt-2">Added after the last one. The photos are spaced evenly round the cake, so keep the steps between them the same: 8 to 12 photos give a clean 360°. Where the cake sits is measured in each photo, so a small drift on the turntable is fine.</p>
                         </div>
 
                         {{-- Step 2: the top --}}
@@ -279,7 +287,7 @@
 
     <script>
         // The outline of the cake in a design photo, in percent of the photo, and the 3D cake it makes: both follow
-        // the sliders; with a top photo, where its round top sits too. design: { image, frames, toppings, topImage, topPhoto }.
+        // the sliders; with a top photo, where its round top sits too. design: { image, frames, turn, frameFits, toppings, topImage, topPhoto }.
         function designFit(saved, savedTop, design) {
             let viewer = null; // kept outside Alpine data (Alpine would proxy three.js objects)
             let redraw = null;
@@ -342,7 +350,7 @@
                     this.$watch('toppings', later);
                 },
                 async draw() {
-                    await viewer?.render({ kg: 2, layers: [], design: { image: design.image, frames: design.frames, fit: { ...this.fit }, toppings: this.toppings.map(({ from, key, ...topping }) => topping), topImage: design.topImage, topPhoto: design.topPhoto, topFit: { ...this.top } } });
+                    await viewer?.render({ kg: 2, layers: [], design: { image: design.image, frames: design.frames, turn: design.turn, frameFits: design.frameFits, fit: { ...this.fit }, toppings: this.toppings.map(({ from, key, ...topping }) => topping), topImage: design.topImage, topPhoto: design.topPhoto, topFit: { ...this.top } } });
                     viewer?.showFront(this.still);
                 },
                 front() {

@@ -319,7 +319,7 @@
                                             <button type="button" @click="selectDesign(design.id)" :aria-pressed="designId === design.id" class="choice flex w-32 shrink-0 flex-col p-1.5 text-center">
                                                 <span class="cake-scene relative block aspect-square w-full overflow-hidden rounded-md">
                                                     <img :src="design.frames[0]" :alt="design.name" class="cake-scene-item" loading="lazy">
-                                                    <span x-show="design.frames.length > 1" class="absolute top-1 right-1 rounded bg-white/95 px-1.5 py-0.5 text-[0.6rem] font-bold text-ink shadow-sm">360°</span>
+                                                    <span x-show="design.turn" class="absolute top-1 right-1 rounded bg-white/95 px-1.5 py-0.5 text-[0.6rem] font-bold text-ink shadow-sm">360°</span>
                                                 </span>
                                                 <span class="mt-1.5 block truncate text-xs font-semibold" x-text="design.name" :title="design.name"></span>
                                                 <span class="block text-xs font-normal text-ink/65" x-text="Number(design.extra_price) > 0 ? '+৳' + Number(design.extra_price).toLocaleString('en-US') : 'Included'"></span>
@@ -555,7 +555,7 @@
             const rememberedView = () => { try { return localStorage.getItem('cake-preview-view'); } catch (e) { return null; } };
 
             return {
-                designs: config.designs ?? [], // [{id, name, extra_price, frames: [url, ...], fit, toppings}]
+                designs: config.designs ?? [], // [{id, name, extra_price, frames: [url, ...], turn, frame_fits, fit, toppings}]
                 designId: null, // null = a plain cake
                 designFrame: 0, // which photo of the design is showing (a turn around the cake)
                 sizes: config.sizes,
@@ -681,7 +681,7 @@
                         layers: this.layers.map(layer => ({ sponge: surface(this.sponges, layer.sponge_id), cream: surface(this.creams, layer.cream_id) })),
                         // A picked design is drawn instead of the layers' outside: its cover photo, where the cake sits in it, its toppings,
                         // its turn of photos (each side then wears the photo taken of it) and its photo from above (the top wears it).
-                        design: this.selectedDesign ? { image: this.selectedDesign.frames[0], frames: this.selectedDesign.frames, fit: this.selectedDesign.fit, toppings: this.selectedDesign.toppings ?? [], topImage: this.selectedDesign.top_image ?? null, topPhoto: this.selectedDesign.top_photo ?? null, topFit: this.selectedDesign.top_fit ?? null } : null,
+                        design: this.selectedDesign ? { image: this.selectedDesign.frames[0], frames: this.selectedDesign.frames, turn: this.selectedDesign.turn ?? true, frameFits: this.selectedDesign.frame_fits ?? [], fit: this.selectedDesign.fit, toppings: this.selectedDesign.toppings ?? [], topImage: this.selectedDesign.top_image ?? null, topPhoto: this.selectedDesign.top_photo ?? null, topFit: this.selectedDesign.top_fit ?? null } : null,
                     };
                 },
                 // The layers from the top of the cake down, with their index, for the summary.

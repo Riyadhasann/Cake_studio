@@ -45,7 +45,7 @@ class CakeStudioController extends Controller
         $sponges = SpongeFlavor::where('is_active', true)->ordered()->get();
         $creams = CreamFlavor::where('is_active', true)->ordered()->get();
 
-        // Finished designs with at least one photo: [id, name, extra_price, frames => [url, ...], fit], the first frame is
+        // Finished designs with at least one photo: [id, name, extra_price, frames => [url, ...], turn, frame_fits, fit], the first frame is
         // the cover, which the 3D cake wears (fit: where the cake sits in it; toppings: cut-outs stood on its top;
         // top_image: the cover with them painted out of the top; top_photo: a photo straight down onto the top, and
         // top_fit: where the round top sits in it).
@@ -56,6 +56,10 @@ class CakeStudioController extends Controller
                 'name' => $design->name,
                 'extra_price' => $design->extra_price,
                 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(),
+                // turn: the photos go round the cake (wrapped all the way round in 3D); frame_fits: where the
+                // cake sits in each of them as measured (null: not read), so the 3D turn lines them up.
+                'turn' => $design->spins(),
+                'frame_fits' => $design->frameFits(),
                 'fit' => $design->fitOrDefault(),
                 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList()),
                 'top_image' => $design->top_image ? asset($design->top_image) : null,

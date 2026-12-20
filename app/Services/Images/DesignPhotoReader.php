@@ -46,6 +46,7 @@ class DesignPhotoReader
      */
     public function fitDesign(CakeDesign $design): bool
     {
+        $this->measureFrames($design, again: true);
         if (! $this->fitCover($design)) {
             return false;
         }
@@ -54,6 +55,36 @@ class DesignPhotoReader
         }
 
         return true;
+    }
+
+    /**
+     * Measures where the cake sits in each side photo (CakeDesignFrame::$fit), so the 3D cake reads every photo of a
+     * turn where its cake is, not where the cover's is. Without again only photos not measured yet are read.
+     */
+    public function measureFrames(CakeDesign $design, bool $again = false): void
+    {
+        foreach ($design->frames()->get() as $frame) {
+            if (! $again && $frame->fit !== null) {
+                continue;
+            }
+            $file = $this->uploads->file($frame->image);
+            $frame->update(['fit' => $file ? $this->readFit($file) : null]);
+        }
+    }
+
+    /**
+     * Where the cake sits in a side photo (CakeDesign::DEFAULT_FIT keys), without cutting out its toppings, or null
+     * when the photo can't be read.
+     *
+     * @return array<string, float>|null
+     */
+    public function readFit(string $file): ?array
+    {
+        $photo = $this->open($file, self::READ_SIZE);
+        $cake = $photo ? $this->silhouette->find($photo) : null;
+        $fit = $cake ? $this->fitter->fit($photo, $cake) : null;
+
+        return $fit ? $fit['shares'] : null;
     }
 
     /**

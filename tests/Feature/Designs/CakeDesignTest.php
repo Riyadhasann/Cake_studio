@@ -75,6 +75,9 @@ test('the design page offers active designs that have a photo, with every photo 
         'name' => 'Drip',
         'extra_price' => '250.00',
         'frames' => collect(range(0, 2))->map(fn ($i) => asset("storage/cake-designs/Drip-{$i}.webp"))->all(),
+        // Three photos make a turn; none of them measured yet
+        'turn' => true,
+        'frame_fits' => [null, null, null],
         // Not fitted yet: the 3D cake wears the photo from the usual place, with no toppings stood on it
         'fit' => CakeDesign::DEFAULT_FIT,
         'toppings' => [],
@@ -470,4 +473,85 @@ test('the designs page lists every design as a card, each opening its own editor
 
     $this->delete(route('admin.designs.destroy', $drip))->assertRedirect(route('admin.designs.index'));
     $this->get(route('admin.designs.edit', $drip))->assertNotFound();
+});
+
+test('deleting the front photo measures the 3D cake again from the photo that is now the front', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload('design-2.webp'), bundledPhotoUpload('design-4.webp')]])
+        ->assertSessionHasNoErrors();
+    $design = CakeDesign::with('frames')->sole();
+    [$cover, $next] = $design->frames->all();
+    $oldTop = $design->top_image;
+    $oldToppings = array_filter(array_column($design->toppingList(), 'image'));
+
+    $this->actingAs($this->admin)
+        ->delete(route('admin.designs.frames.destroy', [$design, $cover]))
+        ->assertRedirect(route('admin.designs.edit', $design))
+        ->assertSessionHas('success', fn (string $message) => str_contains($message, 'measured again'));
+
+    $design->refresh();
+    $expected = app(DesignPhotoReader::class)->readFit(database_path('seeders/images/designs/design-4.webp'));
+    expect($design->frames()->sole()->is($next))->toBeTrue()
+        ->and($design->fitOrDefault()['x'])->toEqualWithDelta($expected['x'], 0.001)
+        ->and($design->fitOrDefault()['r'])->toEqualWithDelta($expected['r'], 0.001);
+    // The old cover's cut-outs and painted top are gone with it
+    foreach (array_filter([$oldTop, ...$oldToppings]) as $image) {
+        Storage::disk('public')->assertMissing(substr($image, strlen('storage/')));
+    }
+});
+
+test('deleting a photo that is not the front keeps the 3D fit as it was', function () {
+    $design = designWithPhotos('Drip', photos: 2);
+    $fit = ['x' => 0.49, 'r' => 0.42, 'top' => 0.34, 'bottom' => 0.65, 'top_curve' => 0.05, 'bottom_curve' => 0.08];
+    $design->update(['fit' => $fit]);
+
+    $this->actingAs($this->admin)
+        ->delete(route('admin.designs.frames.destroy', [$design, $design->frames()->get()->last()]))
+        ->assertSessionHasNoErrors();
+
+    expect($design->fresh()->fitOrDefault())->toEqual($fit);
+});
+
+test('each side photo is measured, so the 3D turn reads every photo where its cake is', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload('design-2.webp')]]);
+    $design = CakeDesign::sole();
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.frames.store', $design), ['frames' => [bundledPhotoUpload('design-4.webp')]])
+        ->assertSessionHasNoErrors();
+
+    $reader = app(DesignPhotoReader::class);
+    $fits = $design->load('frames')->frameFits();
+    expect($fits)->toHaveCount(2)
+        ->and($fits[0]['r'])->toEqualWithDelta($reader->readFit(database_path('seeders/images/designs/design-2.webp'))['r'], 0.001)
+        ->and($fits[1]['r'])->toEqualWithDelta($reader->readFit(database_path('seeders/images/designs/design-4.webp'))['r'], 0.001)
+        ->and($this->get(route('cake-studio.index'))->viewData('designs')->first()['frame_fits'])->toEqual($fits);
+
+    // A photo with no cake standing out can't be measured: it is read with the design's fit
+    expect($reader->readFit(UploadedFile::fake()->image('plain.png', 400, 400)->getRealPath()))->toBeNull();
+});
+
+test('admin says whether the side photos are a 360° turn or only extra pictures', function () {
+    $design = designWithPhotos('Drip', photos: 2);
+    $designs = fn () => $this->get(route('cake-studio.index'))->viewData('designs');
+    expect($designs()->first()['turn'])->toBeTrue();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.designs.edit', $design))
+        ->assertSee('The side photos go round the cake (360°)');
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.designs.update', $design), ['name' => 'Drip', 'extra_price' => 0, 'is_active' => 1, 'is_turn' => 0])
+        ->assertSessionHasNoErrors();
+    expect($design->fresh()->is_turn)->toBeFalse()
+        ->and($designs()->first()['turn'])->toBeFalse();
+
+    // Saving the details without the switch (one photo: it isn't shown) leaves it as it was
+    $this->actingAs($this->admin)
+        ->put(route('admin.designs.update', $design), ['name' => 'Drip', 'extra_price' => 0, 'is_active' => 1]);
+    expect($design->fresh()->is_turn)->toBeFalse();
+
+    // One photo is never a turn
+    designWithPhotos('Single');
+    expect($designs()->firstWhere('name', 'Single')['turn'])->toBeFalse();
 });

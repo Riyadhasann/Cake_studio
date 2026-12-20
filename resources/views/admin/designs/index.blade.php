@@ -68,7 +68,7 @@
                     <p class="shrink-0 text-sm font-semibold text-deep">{{ (float) $design->extra_price > 0 ? '+৳'.number_format((float) $design->extra_price) : 'No extra' }}</p>
                 </div>
                 <p class="flex flex-wrap gap-1.5 text-xs font-semibold">
-                    <span class="chip">{{ $sides }} side {{ str('photo')->plural($sides) }}</span>
+                    <span class="chip">{{ $sides }} side {{ str('photo')->plural($sides) }}{{ $design->spins() ? ' · 360°' : '' }}</span>
                     <span class="chip">{{ $design->top_photo ? 'Top photo' : 'No top photo' }}</span>
                 </p>
                 <p class="mt-auto text-xs text-text-secondary">In {{ $design->customizations_count }} ordered {{ str('cake')->plural($design->customizations_count) }} · <span class="font-semibold whitespace-nowrap text-primary">Edit →</span></p>

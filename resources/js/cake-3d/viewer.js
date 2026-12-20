@@ -17,7 +17,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
  * With a design ({ image, fit, toppings, topImage, frames?, topPhoto?, topFit? }) the outside is that design's photo instead: the photo is projected back onto a
  * cylinder (its front half as photographed, eased in towards the edges, mirrored round the back) and onto the top, on a pedestal stand like the photos, and
  * the cake turns slowly. With a turn of photos (frames: two or more URLs, the cover first, evenly spaced round the cake, each
- * next one showing the side that was on the right) every side wears the photo taken of it instead of a mirror (turnTexture()). fit says where the cake sits in the photo, as shares of its width (x, r) and height
+ * next one showing the side that was on the right; turn: false says they are only extra pictures, not a turn) every side wears the
+ * photo taken of it instead of a mirror (turnTexture()); frameFits (one per frame, null where unmeasured) say where the cake
+ * was found in each photo, so one that drifted on the turntable is read where its cake is. fit says where the cake sits in the photo, as shares of its width (x, r) and height
  * (top and bottom: the side's top and bottom edge straight in front; top_curve and bottom_curve: how far those
  * edges curve up towards the sides). topPhoto (a photo straight down onto the top) is laid on the top where topFit
  * says the round top sits in it; such a design can also be tilted to look down on its top.
@@ -330,7 +332,7 @@ export function createCakeViewer(container) {
 
         // Every picture this cake needs, loaded once and kept for the next pick.
         const toppings = design?.toppings ?? [];
-        const frames = (design?.frames ?? []).length > 1 ? design.frames : [];
+        const frames = design?.turn !== false && (design?.frames ?? []).length > 1 ? design.frames : [];
         const urls = design
             ? [...new Set([design.image, design.topImage, design.topPhoto, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
             : [...new Set(layers.flatMap((layer) => [layer.sponge?.side, layer.cream?.side]).concat(topCream.top, spec?.photo).filter(Boolean))];
@@ -344,7 +346,7 @@ export function createCakeViewer(container) {
         const first = !cake;
         const built = photo
             ? buildDesignCake(photo, design.fit, toppings.filter((t) => modelled(t) || loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) ?? null })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [],
-                loaded.get(design.topPhoto) ? { texture: loaded.get(design.topPhoto), fit: design.topFit } : null)
+                loaded.get(design.topPhoto) ? { texture: loaded.get(design.topPhoto), fit: design.topFit } : null, design.frameFits ?? [])
             : buildCake(layers, radius, loaded, anisotropy, loaded.get(spec?.photo) ?? null);
         // Its materials are made ready on the graphics card first (in the background where the browser can), so
         // showing it never stalls a frame.
@@ -581,7 +583,7 @@ const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0, oval: 1 };
  * Returns { group, height, foot, viewPhi, tilts } (viewPhi: the camera angle the photo was taken from; tilts: there is
  * a top photo to look down on).
  */
-function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = [], topPhoto = null) {
+function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = [], topPhoto = null, frameFits = []) {
     const fit = { ...DEFAULT_FIT, ...(fitIn ?? {}) };
     const aspect = photo.image.width / photo.image.height; // photo width per height
     // Photo heights, in photo widths: the unit radius (fit.r) is in widths too.
@@ -613,7 +615,7 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
     side.translate(0, height / 2, 0);
     let sideMaterial = material;
     if (turn.length > 1) {
-        const unrolled = new THREE.CanvasTexture(turnTexture(turn, fit));
+        const unrolled = new THREE.CanvasTexture(turnTexture(turn, turnFits(fit, frameFits, turn.length)));
         unrolled.colorSpace = THREE.SRGBColorSpace;
         unrolled.wrapS = THREE.RepeatWrapping; // round the back the last column meets the first
         unrolled.wrapT = THREE.ClampToEdgeWrapping;
@@ -881,13 +883,40 @@ function designAngle(round, limit = Math.PI / 2) {
 }
 
 /**
+ * The fit to read each photo of a turn with: the design's fit (as saved, hand corrections included) moved by how far
+ * photo k's cake was measured from the cover's, so a cake that drifted or a camera that zoomed a little still lines
+ * up. Photos not measured (or a cover not measured) use the design's fit as it is.
+ */
+function turnFits(fit, measured, n) {
+    const cover = measured?.[0];
+    const keys = Object.keys(DEFAULT_FIT);
+    const usable = (m) => m && keys.every((key) => Number.isFinite(m[key]));
+
+    return Array.from({ length: n }, (_, k) => {
+        const own = measured?.[k];
+        if (k === 0 || !usable(cover) || !usable(own)) return fit;
+        const moved = Object.fromEntries(keys.map((key) => [key, fit[key] + own[key] - cover[key]]));
+        // A measurement far off from the cover's is a misread, not a drift: keep the design's fit.
+        if (Math.abs(moved.r - fit.r) > fit.r * 0.25 || Math.abs(moved.x - fit.x) > 0.15) return fit;
+        moved.r = Math.max(0.02, moved.r);
+        moved.top_curve = Math.max(0, moved.top_curve);
+        moved.bottom_curve = Math.max(0, moved.bottom_curve);
+        if (moved.bottom <= moved.top + 0.02) return fit;
+
+        return moved;
+    });
+}
+
+/**
  * The side of a design unrolled from a turn of photos, as a canvas: column u is the angle u * 2PI round from the front
  * (towards +x), row 0 is the top of the side. Photo k was taken from k / n of a turn round (DESIGN_TURN says which way),
  * so each angle is read from the photo that faces it most, the same way the cover is read (designAngle() and the
  * curves of fit), and neighbouring photos cross-fade over TURN_BLEND where they meet. Every photo is evened out to the
- * cover's brightness first, so a photo taken in slightly different light doesn't show as a band.
+ * cover's brightness first, so a photo taken in slightly different light doesn't show as a band. fits holds the fit
+ * to read each photo with (turnFits()); fits[0] is the cover's.
  */
-function turnTexture(photos, fit) {
+function turnTexture(photos, fits) {
+    const fit = fits[0];
     const reads = photos.map((photo) => pixelsOf(photo.image, 2048));
     const cover = reads[0];
     const n = reads.length;
@@ -895,7 +924,7 @@ function turnTexture(photos, fit) {
     const height = Math.min(1024, Math.max(128, Math.round((fit.bottom - fit.top) * cover.height * 1.25)));
 
     // Each photo's brightness gain: the middle of its side, against the cover's.
-    const brightness = ({ data, width: w, height: h }) => {
+    const brightness = ({ data, width: w, height: h }, fit) => {
         let sum = 0;
         let count = 0;
         for (let y = Math.floor(fit.top * h); y < fit.bottom * h; y += 2) {
@@ -908,8 +937,8 @@ function turnTexture(photos, fit) {
         }
         return count ? sum / count : 128;
     };
-    const base = brightness(cover);
-    const gains = reads.map((read, k) => (k === 0 ? 1 : Math.min(1.25, Math.max(0.8, base / Math.max(1, brightness(read))))));
+    const base = brightness(cover, fit);
+    const gains = reads.map((read, k) => (k === 0 ? 1 : Math.min(1.25, Math.max(0.8, base / Math.max(1, brightness(read, fits[k]))))));
 
     // Reads a photo between its pixels (x, y in shares), so the unrolled side is as smooth as the photo.
     const sample = ({ data, width: w, height: h }, sx, sy, out, weight) => {
@@ -951,7 +980,8 @@ function turnTexture(photos, fit) {
             if (weight <= 0) continue;
             const read = Math.sign(phi) * designAngle(away, limit);
             const lift = 1 - Math.cos(read);
-            seen.push({ k, weight, x: fit.x + fit.r * Math.sin(read), top: fit.top - fit.top_curve * lift, bottom: fit.bottom - fit.bottom_curve * lift });
+            const f = fits[k];
+            seen.push({ k, weight, x: f.x + f.r * Math.sin(read), top: f.top - f.top_curve * lift, bottom: f.bottom - f.bottom_curve * lift });
         }
         const total = seen.reduce((sum, s) => sum + s.weight, 0) || 1;
 

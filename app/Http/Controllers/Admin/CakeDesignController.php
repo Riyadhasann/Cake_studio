@@ -81,6 +81,8 @@ class CakeDesignController extends Controller
             'name' => $request->string('name')->toString(),
             'extra_price' => $request->input('extra_price'),
             'is_active' => $request->boolean('is_active'),
+            // Only sent while the design has more than one side photo.
+            'is_turn' => $request->has('is_turn') ? $request->boolean('is_turn') : $design->is_turn,
         ]);
 
         return to_route('admin.designs.edit', $design)->with('success', "{$design->name} saved.");
@@ -157,6 +159,8 @@ class CakeDesignController extends Controller
     {
         $count = count($request->file('frames', []));
         $this->addFrames($design, $request->file('frames', []));
+        // Where the cake sits in each new photo, so the 3D turn lines them up.
+        $this->reader->measureFrames($design);
 
         return to_route('admin.designs.edit', $design)->with('success', "{$count} ".str('photo')->plural($count)." added to {$design->name}.");
     }
@@ -180,7 +184,10 @@ class CakeDesignController extends Controller
         return to_route('admin.designs.edit', $design)->with('success', "Top photo removed from {$design->name}.");
     }
 
-    /** A design keeps at least one photo: customers always see what they pick. */
+    /**
+     * A design keeps at least one photo: customers always see what they pick. When the cover goes, the next photo is
+     * the cover: the 3D fit, toppings and painted top were all read off the old one, so they are read off it again.
+     */
     public function destroyFrame(CakeDesign $design, CakeDesignFrame $frame): RedirectResponse
     {
         abort_unless($frame->cake_design_id === $design->id, 404);
@@ -189,8 +196,17 @@ class CakeDesignController extends Controller
             return back()->withErrors(['frames' => 'A design needs at least one photo. Add another one first, or delete the design.']);
         }
 
+        $wasCover = $design->frames()->first()?->is($frame) ?? false;
         $this->uploads->delete($frame->image);
         $frame->delete();
+
+        if ($wasCover) {
+            $fitted = $this->reader->fitDesign($design);
+
+            return to_route('admin.designs.edit', $design)->with('success', $fitted
+                ? "Photo removed from {$design->name}. The next photo is now the front: the 3D cake was measured again from it."
+                : "Photo removed from {$design->name}. The next photo is now the front, but it couldn't be read for 3D: set the 3D fit by hand.");
+        }
 
         return to_route('admin.designs.edit', $design)->with('success', "Photo removed from {$design->name}.");
     }

@@ -26,6 +26,7 @@ class SaveCakeDesignRequest extends FormRequest
             'name' => ['required', 'string', 'max:80'],
             'extra_price' => ['required', 'numeric', 'min:0', 'max:100000'],
             'is_active' => ['boolean'],
+            'is_turn' => ['boolean'],
             'frames' => $adding ? ['required', 'array', 'min:1', 'max:20'] : ['prohibited'],
             'frames.*' => ['file', 'mimes:png,jpg,jpeg,webp', 'max:4096', 'dimensions:min_width=200,min_height=200,max_width=4000,max_height=4000'],
             'top_photo' => $adding ? StoreCakeDesignTopPhotoRequest::PHOTO : ['prohibited'],

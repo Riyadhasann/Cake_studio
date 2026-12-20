@@ -24,6 +24,7 @@ class CakeDesign extends Model
         'name',
         'extra_price',
         'is_active',
+        'is_turn',
         'sort_order',
         'fit',
         'toppings',
@@ -43,6 +44,7 @@ class CakeDesign extends Model
     protected $casts = [
         'extra_price' => 'decimal:2',
         'is_active' => 'boolean',
+        'is_turn' => 'boolean',
         'sort_order' => 'integer',
         'fit' => 'array',
         'toppings' => 'array',
@@ -94,6 +96,27 @@ class CakeDesign extends Model
         }
 
         return $list;
+    }
+
+    /** The 3D cake wraps every side photo round the cake: they are a turn, and there are at least two. */
+    public function spins(): bool
+    {
+        return $this->is_turn !== false && $this->frames->count() > 1;
+    }
+
+    /**
+     * Each side photo's measured fit, in spin order (null where a photo couldn't be read). The viewer reads photo k
+     * with the saved fit moved by how far photo k's cake sits from the cover's, so hand corrections carry over.
+     *
+     * @return list<array<string, float>|null>
+     */
+    public function frameFits(): array
+    {
+        return array_values(array_map(function (CakeDesignFrame $frame): ?array {
+            $fit = is_array($frame->fit) ? array_intersect_key($frame->fit, self::DEFAULT_FIT) : [];
+
+            return count($fit) === count(self::DEFAULT_FIT) ? array_map(floatval(...), $fit) : null;
+        }, $this->frames->all()));
     }
 
     /**
