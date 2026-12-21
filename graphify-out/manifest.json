@@ -468,9 +468,9 @@
     "semantic_hash": "60967f680125327cd6d6e27c2770a02f"
   },
   "resources/views/components/studio-layout.blade.php": {
-    "mtime": 1796636001.9830832,
-    "seen": 1796636717.3110213,
-    "ast_hash": "3b46c040de865d1df0b8fa735fa929cd",
+    "mtime": 1797842707.2566097,
+    "seen": 1797842787.6379662,
+    "ast_hash": "139df87b034015eb1a39bace1f451f67",
     "semantic_hash": ""
   },
   "resources/views/flux/icon/book-open-text.blade.php": {
