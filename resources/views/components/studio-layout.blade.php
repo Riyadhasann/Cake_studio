@@ -311,7 +311,7 @@
                         <li><a href="tel:{{ preg_replace('/[^\d+]/', '', $phone) }}" class="text-white/75 transition hover:text-brand">{{ $phone }}</a></li>
                     @endif
                     @if ($email)
-                        <li><a href="mailto:{{ $email }}" class="text-white/75 transition hover:text-brand">{{ $email }}</a></li>
+                        <li><a href="mailto:{{ $email }}" class="text-white/75 wrap-anywhere transition hover:text-brand">{{ $email }}</a></li>
                     @endif
                 </ul>
             </div>
