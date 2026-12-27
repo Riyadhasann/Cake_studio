@@ -11,6 +11,12 @@ use GdImage;
  */
 class Silhouette
 {
+    /** A color this far from a plain background's is surely the cake. */
+    private const CLEAR = 48;
+
+    /** Up to this far it is the background itself (its noise). Between the two: cream on white, or a shadow. */
+    private const NOISE = 9;
+
     /**
      * The cake (with its stand) as a mask: the largest piece that stands out from the background.
      *
@@ -30,11 +36,17 @@ class Silhouette
         }
 
         $solid = [];
+        $apart = [];
         for ($y = 0; $y < $height; $y++) {
             for ($x = 0; $x < $width; $x++) {
                 $color = Pixels::pixel($image, $x, $y);
-                $solid[$y * $width + $x] = $transparent ? (($color >> 24) & 127) < 64 : Pixels::distance($color, $background) > 48;
+                $p = $y * $width + $x;
+                $apart[$p] = $transparent ? 0 : Pixels::distance($color, $background);
+                $solid[$p] = $transparent ? (($color >> 24) & 127) < 64 : $apart[$p] > self::CLEAR;
             }
+        }
+        if (! $transparent) {
+            $solid = $this->withPaleParts($solid, $apart, $width, $height);
         }
 
         $mask = Pixels::largestPiece($solid, $width, $height);
@@ -52,5 +64,50 @@ class Silhouette
         }
 
         return ['width' => $width, 'height' => $height, 'mask' => $mask, 'left' => $left, 'right' => $right];
+    }
+
+    /**
+     * White cream on a white background differs from it only a little: such a pixel is the cake's when the background
+     * can't be reached from it and the cake goes on below it. (The soft shadow on the table is as faint, but lies
+     * beside or below the cake.)
+     *
+     * @param  array<int, bool>  $solid
+     * @param  array<int, int>  $apart  how far each pixel is from the background's color
+     * @return array<int, bool>
+     */
+    private function withPaleParts(array $solid, array $apart, int $width, int $height): array
+    {
+        $outside = [];
+        $queue = [];
+        $visit = function (int $p) use (&$outside, &$queue, $apart): void {
+            if (! isset($outside[$p]) && $apart[$p] <= self::NOISE) {
+                $outside[$p] = true;
+                $queue[] = $p;
+            }
+        };
+        for ($x = 0; $x < $width; $x++) {
+            $visit($x);
+            $visit(($height - 1) * $width + $x);
+        }
+        for ($y = 0; $y < $height; $y++) {
+            $visit($y * $width);
+            $visit($y * $width + $width - 1);
+        }
+        for ($i = 0; $i < count($queue); $i++) {
+            foreach (Pixels::neighbours($queue[$i], $width, $height) as $q) {
+                $visit($q);
+            }
+        }
+
+        for ($x = 0; $x < $width; $x++) {
+            $below = false;
+            for ($y = $height - 1; $y >= 0; $y--) {
+                $p = $y * $width + $x;
+                $below = $below || $solid[$p];
+                $solid[$p] = $solid[$p] || ($below && ! isset($outside[$p]));
+            }
+        }
+
+        return $solid;
     }
 }

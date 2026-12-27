@@ -47,6 +47,7 @@ Route::middleware(['auth', 'verified', EnsureUserIsAdmin::class])->prefix('admin
     Route::put('designs/{design}/fit', [CakeDesignController::class, 'updateFit'])->whereNumber('design')->name('designs.fit');
     Route::post('designs/{design}/fit-from-photo', [CakeDesignController::class, 'fitFromPhoto'])->whereNumber('design')->name('designs.fit-from-photo');
     Route::put('designs/{design}/toppings', [CakeDesignController::class, 'updateToppings'])->whereNumber('design')->name('designs.toppings.update');
+    Route::post('designs/{design}/toppings/trace', [CakeDesignController::class, 'traceTopping'])->whereNumber('design')->name('designs.toppings.trace');
     Route::post('designs/{design}/top-photo', [CakeDesignController::class, 'storeTopPhoto'])->whereNumber('design')->name('designs.top-photo.store');
     Route::delete('designs/{design}/top-photo', [CakeDesignController::class, 'destroyTopPhoto'])->whereNumber('design')->name('designs.top-photo.destroy');
     Route::delete('designs/{design}', [CakeDesignController::class, 'destroy'])->whereNumber('design')->name('designs.destroy');

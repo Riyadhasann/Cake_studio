@@ -8,7 +8,7 @@ use GdImage;
 class ToppingCutter
 {
     /**
-     * A group's pixels cut out of the full photo (transparent round them) as WebP.
+     * A group's pixels cut out of the full photo (transparent round them, its outline softened) as WebP.
      *
      * @param  array<int, bool>  $pixels  pixel indexes in the read (small) photo
      * @param  array{0: int, 1: int, 2: int, 3: int}  $box  left, right, top, bottom in the read photo
@@ -31,9 +31,20 @@ class ToppingCutter
 
         for ($y = $y0; $y <= $y1; $y++) {
             for ($x = $x0; $x <= $x1; $x++) {
-                if (isset($pixels[(int) ($y * $scale) * $smallWidth + (int) ($x * $scale)])) {
-                    imagesetpixel($cut, $x - $x0, $y - $y0, Pixels::pixel($photo, $x, $y));
+                // How much of the topping is round this pixel: a hard, stepped outline becomes a smooth one.
+                $sx = (int) ($x * $scale);
+                $sy = (int) ($y * $scale);
+                if (! isset($pixels[$sy * $smallWidth + $sx])) {
+                    continue;
                 }
+                $around = 0;
+                foreach ([-1, 0, 1] as $dy) {
+                    foreach ([-1, 0, 1] as $dx) {
+                        $around += isset($pixels[($sy + $dy) * $smallWidth + $sx + $dx]) ? 1 : 0;
+                    }
+                }
+                $alpha = (int) round(127 * (1 - min(1, $around / 8)) * 0.9);
+                imagesetpixel($cut, $x - $x0, $y - $y0, ($alpha << 24) | (Pixels::pixel($photo, $x, $y) & 0xFFFFFF));
             }
         }
 

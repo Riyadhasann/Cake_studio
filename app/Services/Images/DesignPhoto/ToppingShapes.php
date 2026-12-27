@@ -273,7 +273,7 @@ class ToppingShapes
     }
 
     /** 'vivid' (cherry red, berry), 'light' (cream), 'dark' (chocolate) or 'mid'. */
-    private function tone(int $color): string
+    public function tone(int $color): string
     {
         [$r, $g, $b] = [($color >> 16) & 255, ($color >> 8) & 255, $color & 255];
         $light = $this->lightness($color);
@@ -291,7 +291,7 @@ class ToppingShapes
         return ((($color >> 16) & 255) + (($color >> 8) & 255) + ($color & 255)) / 3;
     }
 
-    private function hex(int $color): string
+    public function hex(int $color): string
     {
         return sprintf('#%06x', $color & 0xFFFFFF);
     }

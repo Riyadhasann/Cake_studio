@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Designs\TraceTopping;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveCakeDesignRequest;
 use App\Http\Requests\Admin\StoreCakeDesignFramesRequest;
 use App\Http\Requests\Admin\StoreCakeDesignTopPhotoRequest;
+use App\Http\Requests\Admin\TraceCakeDesignToppingRequest;
 use App\Http\Requests\Admin\UpdateCakeDesignFitRequest;
 use App\Http\Requests\Admin\UpdateCakeDesignToppingsRequest;
 use App\Models\CakeDesign;
@@ -68,7 +70,7 @@ class CakeDesignController extends Controller
     public function fitFromPhoto(CakeDesign $design): RedirectResponse
     {
         if (! $this->reader->fitDesign($design)) {
-            return back()->withErrors(['fit' => "The cover photo of {$design->name} couldn't be read: use a photo of the cake on a plain or transparent background, or set the 3D fit by hand."]);
+            return back()->withErrors(['fit' => "The cover photo of {$design->name} couldn't be read: use a photo that shows the whole cake, sharp and in the middle, or set the 3D fit by hand."]);
         }
 
         return to_route('admin.designs.edit', $design)->with('success', "{$design->name} measured again from its photo.");
@@ -143,6 +145,16 @@ class CakeDesignController extends Controller
         }
 
         return to_route('admin.designs.edit', $design)->with('success', "Toppings of {$design->name} saved.");
+    }
+
+    /** A topping drawn round on the cover photo by hand is cut out and stood on the 3D cake, after the ones it has. */
+    public function traceTopping(TraceCakeDesignToppingRequest $request, CakeDesign $design, TraceTopping $trace): RedirectResponse
+    {
+        if (count($design->toppingList()) >= 40 || ! $trace->handle($design, $request->points())) {
+            return back()->withErrors(['points' => 'That topping could not be cut out: draw all the way round it on the photo and try again.']);
+        }
+
+        return to_route('admin.designs.edit', $design)->with('success', "Topping added to {$design->name}: check the 3D cake.");
     }
 
     /** Orders keep the design's name (the link to it is cleared). Its photos are deleted. */

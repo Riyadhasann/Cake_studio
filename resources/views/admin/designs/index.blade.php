@@ -24,7 +24,7 @@
                 <p class="admin-hint mt-1">Straight down onto the cake, with its front at the bottom of the photo. Optional: the 3D cake's top wears it.</p>
             </li>
         </ol>
-        <p class="admin-hint mt-3">PNG, JPG or WebP, the cake alone on a plain or see-through background. One front photo is enough to start: the back is then its mirror image.</p>
+        <p class="admin-hint mt-3">PNG, JPG or WebP, the whole cake in the middle, seen a little from above. A plain background reads best, but a real room works too. One front photo is enough: roses, piping and other toppings on the top are cut out and raised in 3D by themselves.</p>
         <form action="{{ route('admin.designs.store') }}" method="POST" enctype="multipart/form-data" class="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-[1fr_10rem_1fr_1fr_auto] lg:items-end">
             @csrf
             <div>

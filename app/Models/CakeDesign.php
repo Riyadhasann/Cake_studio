@@ -18,6 +18,9 @@ class CakeDesign extends Model
      * wear the photo: the middle (x) and half width (r) of the cake as shares of the photo's width; the side's top and
      * bottom edge straight in front, and how far those edges curve up towards the sides, as shares of its height.
      */
+    /** The widest half width of a cake, as a share of the photo: over 0.5 the photo cuts it off at the sides. */
+    public const MAX_RADIUS = 0.56;
+
     public const DEFAULT_FIT = ['x' => 0.5, 'r' => 0.4, 'top' => 0.35, 'bottom' => 0.65, 'top_curve' => 0.065, 'bottom_curve' => 0.085];
 
     protected $fillable = [

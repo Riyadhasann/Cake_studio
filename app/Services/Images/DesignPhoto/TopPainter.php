@@ -18,8 +18,9 @@ class TopPainter
      *
      * @param  array<int, bool>  $pixels  the cut-out pixels in the read (small) photo
      * @param  FitPixels  $fit  in the read photo
+     * @param  array<int, bool>|null  $cake  the cake's pixels in the read photo: what was cut above the top's back edge is then taken off too, clear unless the cake shows on both sides of it
      */
-    public function paint(GdImage $photo, float $scale, array $pixels, int $smallWidth, array $fit): ?string
+    public function paint(GdImage $photo, float $scale, array $pixels, int $smallWidth, array $fit, ?array $cake = null): ?string
     {
         $width = imagesx($photo);
         $height = imagesy($photo);
@@ -97,9 +98,60 @@ class TopPainter
             }
         }
 
+        if ($cake !== null) {
+            $this->clearAbove($clean, $photo, $scale, $pixels, $smallWidth, $cake, $fit);
+        }
+
         $webp = Pixels::webp($clean, 90);
         imagedestroy($clean);
 
         return $webp;
+    }
+
+    /**
+     * Takes the cut-out pixels above the top's back edge off the photo (in place): where the cake shows close by on both
+     * sides (piping behind a candle) its colors run together, else nothing is left.
+     *
+     * @param  array<int, bool>  $pixels
+     * @param  array<int, bool>  $cake
+     * @param  FitPixels  $fit
+     */
+    private function clearAbove(GdImage $clean, GdImage $photo, float $scale, array $pixels, int $smallWidth, array $cake, array $fit): void
+    {
+        // With the pixels round them: soft edges.
+        $gone = [];
+        foreach (array_keys($pixels) as $p) {
+            $gone[$p] = true;
+            foreach ([-1, 1, -$smallWidth, $smallWidth] as $by) {
+                $gone[$p + $by] = true;
+            }
+        }
+        $reach = (int) (0.12 * $fit['r']);
+        $beside = function (int $p, int $by) use ($gone, $cake, $reach): ?int {
+            for ($step = 1; $step <= $reach; $step++) {
+                if (! isset($gone[$p + $by * $step])) {
+                    return isset($cake[$p + $by * $step]) ? $step : null;
+                }
+            }
+
+            return null;
+        };
+        $size = (int) ceil(1 / $scale);
+        foreach (array_keys($gone) as $p) {
+            [$x, $y] = [$p % $smallWidth, intdiv($p, $smallWidth)];
+            if ($y >= $fit['center'] || (($x - $fit['x']) / $fit['r']) ** 2 + (($y - $fit['center']) / $fit['curve']) ** 2 <= 1) {
+                continue;
+            }
+            [$left, $right] = [$beside($p, -1), $beside($p, 1)];
+            $color = 127 << 24;
+            if ($left !== null && $right !== null) {
+                $colors = [Pixels::pixel($photo, (int) (($x - $left) / $scale), (int) ($y / $scale)), Pixels::pixel($photo, (int) (($x + $right) / $scale), (int) ($y / $scale))];
+                $color = 0;
+                foreach ([16, 8, 0] as $shift) {
+                    $color |= (int) (((($colors[0] >> $shift) & 255) * $right + (($colors[1] >> $shift) & 255) * $left) / ($left + $right)) << $shift;
+                }
+            }
+            imagefilledrectangle($clean, (int) ($x / $scale), (int) ($y / $scale), (int) ($x / $scale) + $size - 1, (int) ($y / $scale) + $size - 1, $color);
+        }
     }
 }

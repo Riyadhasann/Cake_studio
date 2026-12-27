@@ -2,6 +2,7 @@
 
 namespace App\Services\Images\DesignPhoto;
 
+use App\Models\CakeDesign;
 use GdImage;
 
 /**
@@ -20,6 +21,11 @@ class CakeFitter
 
     /** Height per width of the plate's ellipse when the photo has no stand to measure it on. */
     private const PLATE_ASPECT = 0.32;
+
+    /** The half width of a cake the photo cuts off left and right: a little more than half the photo. */
+    private const CUT_OFF_WIDTH = 0.52;
+
+    public function __construct(private ToppingRing $ring) {}
 
     /**
      * Where the cake sits: its side is the widest steady width above the stand's plate (the photo's widest row), the
@@ -40,7 +46,7 @@ class CakeFitter
         $plate = $across($widest);
 
         // No stand: the widest rows are the cake's own side, a tall steady band (a stand's plate is only a thin rim).
-        $free = $this->withoutStand($cake, $widest, $across);
+        $free = $this->withoutStand($image, $cake, $widest, $across);
         if ($free) {
             return $free;
         }
@@ -152,7 +158,7 @@ class CakeFitter
      * @param  callable(int): int  $across
      * @return array{shares: array<string, float>, pixels: FitPixels}|null
      */
-    private function withoutStand(array $cake, int $widest, callable $across): ?array
+    private function withoutStand(GdImage $image, array $cake, int $widest, callable $across): ?array
     {
         ['width' => $width, 'height' => $height, 'left' => $left, 'right' => $right, 'mask' => $mask] = $cake;
         // The longest run of (nearly) widest rows: toppings round the rim can be as wide as the side, but not as tall.
@@ -198,16 +204,38 @@ class CakeFitter
         }
         // Toppings round the rim hide the top's own edge, so its curve is taken from the bottom's.
         $bottomCurve = min(0.6 * $r, max(1.0, $lowest - $end));
-        $topCurve = $bottomCurve * self::TOP_CURVE / self::BOTTOM_CURVE;
-        $top = $start + $topCurve;
         $bottom = (float) $lowest;
+        // Cut off by the photo's sides: it is wider than the photo, so its outline ends before the curve does.
+        $cutOff = 0;
+        for ($y = $start; $y <= $end; $y++) {
+            $cutOff += $left[$y] <= 1 && $right[$y] >= $width - 2 ? 1 : 0;
+        }
+        if ($cutOff > 0.5 * ($end - $start + 1)) {
+            [$x, $r] = [$width / 2, self::CUT_OFF_WIDTH * $width];
+            $lows = [];
+            foreach (array_keys($mask) as $p) {
+                $lows[$p % $width] = max($lows[$p % $width] ?? 0, intdiv($p, $width));
+            }
+            $points = [];
+            foreach ($lows as $column => $low) {
+                $points[] = [sqrt(max(0, 1 - (($column - $x) / $r) ** 2)), $low];
+            }
+            $line = Pixels::line($points);
+            if ($line && $line[1] > 0) {
+                $bottomCurve = min(0.6 * $r, $line[1]);
+                // Just inside the outline, so no background shows round the foot.
+                $bottom = min($bottom, $line[0] + $line[1]) - 0.015 * $r;
+            }
+        }
+        $topCurve = $bottomCurve * self::TOP_CURVE / self::BOTTOM_CURVE;
+        [$top, $topCurve] = $this->underToppings($image, $x, $r, $start + $topCurve, $topCurve, $bottom);
         if ($bottom - $top < 0.05 * $height) {
             return null;
         }
 
         $shares = [
             'x' => $x / $width,
-            'r' => min(0.5, max(0.05, $r / $width)),
+            'r' => min(CakeDesign::MAX_RADIUS, max(0.05, $r / $width)),
             'top' => $top / $height,
             'bottom' => $bottom / $height,
             'top_curve' => min(0.3, $topCurve / $height),
@@ -216,7 +244,42 @@ class CakeFitter
 
         return [
             'shares' => array_map(fn (float $v) => round(min(1, max(0, $v)), 3), $shares),
-            'pixels' => ['x' => $x, 'r' => $r, 'center' => (float) $start, 'curve' => $topCurve],
+            'pixels' => ['x' => $x, 'r' => $r, 'center' => $top - $topCurve, 'curve' => $topCurve],
         ];
+    }
+
+    /**
+     * Toppings round the rim as wide as the cake look like a part of its side. Along the edge their colors take turns
+     * while the side below them is even: where that stops is the top's real front edge, at the curve that shows it
+     * sharpest. Without such toppings the edge stays where the outline says.
+     *
+     * @return array{0: float, 1: float} the top's front edge and its curve
+     */
+    private function underToppings(GdImage $image, float $x, float $r, float $top, float $curve, float $bottom): array
+    {
+        $uneven = fn (float $row, float $b): float => $this->ring->unevenness($image, ['x' => $x, 'r' => $r, 'center' => $row - $b, 'curve' => $b], $row);
+        if ($uneven($top, $curve) < 20) {
+            return [$top, $curve];
+        }
+
+        $step = max(1.0, 0.012 * $r);
+        $best = [0.0, $top, $curve];
+        foreach ([0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4] as $times) {
+            $b = $curve * $times;
+            $levels = [];
+            for ($row = $top; $row < $bottom - 0.1 * ($bottom - $top); $row += $step) {
+                $levels[] = $uneven($row, $b);
+            }
+            for ($k = 3; $k + 2 < count($levels); $k++) {
+                $below = max($levels[$k], $levels[$k + 1], $levels[$k + 2]);
+                $drop = min($levels[$k - 2], $levels[$k - 3]) - $below;
+                // The first even band below toppings, not a later one further down the side.
+                if ($below < 12 && min(array_slice($levels, 0, $k - 1)) > 15 && $drop > max(20.0, $best[0])) {
+                    $best = [$drop, $top + ($k - 0.5) * $step, $b];
+                }
+            }
+        }
+
+        return [$best[1], $best[2]];
     }
 }

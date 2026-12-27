@@ -6,6 +6,8 @@ use App\Models\CakeSize;
 use App\Models\CreamFlavor;
 use App\Models\SpongeFlavor;
 use App\Models\User;
+use App\Services\Images\DesignPhoto\Silhouette;
+use App\Services\Images\DesignPhoto\SpacedRing;
 use App\Services\Images\DesignPhoto\ToppingShapes;
 use App\Services\Images\DesignPhotoReader;
 use Database\Seeders\CakeDesignSeeder;
@@ -554,4 +556,244 @@ test('admin says whether the side photos are a 360° turn or only extra pictures
     // One photo is never a turn
     designWithPhotos('Single');
     expect($designs()->firstWhere('name', 'Single')['turn'])->toBeFalse();
+});
+
+test('admin cuts a topping out by drawing round it on the front photo', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.store'), ['name' => 'Cherry', 'extra_price' => 0, 'frames' => [bundledPhotoUpload()]]);
+    $design = CakeDesign::sole();
+    $before = $design->toppingList();
+    $oldTop = $design->top_image;
+    $fit = $design->fitOrDefault();
+
+    // A box over the middle of the top, reaching up past its back edge
+    $middle = $fit['top'] - $fit['top_curve'];
+    $box = [[$fit['x'] - 0.1, $middle - 0.12], [$fit['x'] + 0.1, $middle - 0.12], [$fit['x'] + 0.1, $middle], [$fit['x'] - 0.1, $middle]];
+    $this->actingAs($this->admin)
+        ->post(route('admin.designs.toppings.trace', $design), ['points' => json_encode($box)])
+        ->assertRedirectContains("/admin/designs/{$design->id}")
+        ->assertSessionHasNoErrors();
+
+    $design->refresh();
+    $toppings = $design->toppingList();
+    expect($toppings)->toHaveCount(count($before) + 1)
+        ->and(array_slice($toppings, 0, -1))->toEqual($before)
+        ->and(end($toppings))->kind->toBe('cutout')->count->toBe(1)
+        ->and(end($toppings)['ring'])->toBeLessThan(0.35)
+        ->and($design->top_image)->not->toBeNull()->not->toBe($oldTop);
+    Storage::disk('public')->assertExists(substr(end($toppings)['image'], strlen('storage/')));
+    Storage::disk('public')->assertExists(substr($design->top_image, strlen('storage/')));
+
+    // Nothing drawn, nonsense, or an outline with nothing in it changes nothing
+    foreach (['[]', 'nonsense', '[[0,0],[2,0],[1,1]]', '[[0.5,0.5],[0.5,0.5],[0.5,0.5]]'] as $points) {
+        $this->actingAs($this->admin)->post(route('admin.designs.toppings.trace', $design), ['points' => $points])->assertSessionHasErrors();
+    }
+    expect($design->fresh()->toppingList())->toEqual($toppings);
+    $this->actingAs(User::factory()->create())->post(route('admin.designs.toppings.trace', $design), ['points' => json_encode($box)])->assertForbidden();
+});
+
+/** A chocolate cake with a cream band on white, cut off left and right, 10 swirls and 10 kisses in turn round its rim. */
+function rimRingPhoto(bool $toppings = true): string
+{
+    $image = imagecreatetruecolor(400, 400);
+    imagefill($image, 0, 0, 0xFEFEFE);
+    [$cx, $r] = [200, 208];
+    imagefilledellipse($image, $cx, 300, 2 * $r, 110, 0x3A1D14);
+    imagefilledrectangle($image, 0, 160, 399, 300, 0x3A1D14);
+    // The band is nearly as white as the background, under a chocolate top.
+    for ($y = 185; $y >= 160; $y--) {
+        imagefilledellipse($image, $cx, $y, 2 * $r, 90, 0xF3ECDD);
+    }
+    imagefilledellipse($image, $cx, 160, 2 * $r, 90, 0x5A2E22);
+    if ($toppings) {
+        $ring = [];
+        for ($k = 0; $k < 20; $k++) {
+            $a = deg2rad(18 * $k);
+            $ring[] = [cos($a), sin($a), $k % 2 === 0];
+        }
+        usort($ring, fn (array $one, array $other) => $one[0] <=> $other[0]); // the back ones first
+        foreach ($ring as [$toward, $across, $swirl]) {
+            $near = 1 / (1 - 0.82 * $toward / 5);
+            $x = (int) ($cx + 0.82 * $r * $across * $near);
+            $y = (int) (160 + 0.82 * 45 * $toward);
+            $half = (int) (($swirl ? 36 : 21) * $near);
+            imagefilledpolygon($image, [$x - $half, $y + 6, $x + $half, $y + 6, $x + (int) ($half * 0.6), $y - $half, $x, $y - (int) (1.5 * $half), $x - (int) ($half * 0.6), $y - $half], $swirl ? 0xF6EEDC : 0x3C1A12);
+        }
+    }
+    $file = tempnam(sys_get_temp_dir(), 'ring').'.png';
+    imagepng($image, $file);
+
+    return $file;
+}
+
+test('swirls and kisses taking turns round the rim are read as two rings, on the real top edge', function () {
+    $reading = app(DesignPhotoReader::class)->read(rimRingPhoto());
+
+    expect($reading)->not->toBeNull()
+        ->and($reading['toppings'])->toHaveCount(2)
+        // Each wears its own picture from the photo: the pale swirl first, then the dark kiss.
+        ->and(array_column($reading['toppings'], 'kind'))->toBe(['cutout', 'cutout'])
+        ->and(array_map(fn (array $topping) => imagecreatefromstring($topping['webp']) !== false, $reading['toppings']))->toBe([true, true])
+        ->and(hexdec(substr($reading['toppings'][0]['color'], 1, 2)))->toBeGreaterThan(200)
+        ->and(hexdec(substr($reading['toppings'][1]['color'], 1, 2)))->toBeLessThan(100)
+        ->and($reading['toppings'][0]['count'])->toBeBetween(9, 11)
+        ->and($reading['toppings'][1]['count'])->toBe($reading['toppings'][0]['count'])
+        ->and($reading['top'])->not->toBeNull()
+        // The band's upper edge in front (row 205), though the band is as pale as the background.
+        ->and($reading['fit']['top'])->toBeBetween(0.48, 0.55)
+        ->and($reading['fit']['r'])->toBeGreaterThan(0.5);
+});
+
+test('a cake without toppings round its rim gets no ring', function () {
+    expect(app(DesignPhotoReader::class)->read(rimRingPhoto(false))['toppings'])->toBe([]);
+});
+
+/** A cake photographed in a room: curtains, a table and a plate behind a drum with piping round its rim. */
+function roomPhoto(bool $withCake = true): string
+{
+    $photo = imagecreatetruecolor(480, 480);
+    foreach (range(0, 479) as $x) {
+        $shade = 200 + (int) (18 * sin($x / 17));
+        imageline($photo, $x, 0, $x, 330, imagecolorallocate($photo, $shade, $shade - 6, $shade - 10));
+    }
+    imagefilledrectangle($photo, 0, 330, 479, 479, imagecolorallocate($photo, 214, 206, 198));
+    if ($withCake) {
+        imagefilledellipse($photo, 240, 350, 450, 200, imagecolorallocate($photo, 240, 240, 238));
+        $side = imagecolorallocate($photo, 150, 60, 70);
+        imagefilledellipse($photo, 240, 340, 340, 150, $side);
+        imagefilledrectangle($photo, 70, 190, 410, 340, $side);
+        imagefilledellipse($photo, 240, 190, 340, 130, imagecolorallocate($photo, 236, 190, 200));
+        foreach (range(0, 345, 15) as $degrees) {
+            [$x, $y] = [(int) (240 + 150 * sin(deg2rad($degrees))), (int) (182 + 52 * cos(deg2rad($degrees)))];
+            imagefilledellipse($photo, $x, $y, 34, 28, imagecolorallocate($photo, 120, 40, 50));
+            imagefilledellipse($photo, $x, $y - 3, 22, 17, imagecolorallocate($photo, 225, 120, 130));
+        }
+    }
+    $file = tempnam(sys_get_temp_dir(), 'room').'.png';
+    imagepng($photo, $file);
+
+    return $file;
+}
+
+test('a cake photographed in a real room is found and measured, not only one on a plain background', function () {
+    $fit = app(DesignPhotoReader::class)->readFit(roomPhoto());
+
+    expect($fit)->not->toBeNull()
+        ->and($fit['x'])->toEqualWithDelta(0.5, 0.03)
+        ->and($fit['r'])->toEqualWithDelta(170 / 480, 0.03)
+        ->and($fit['top'])->toEqualWithDelta(255 / 480, 0.05)
+        ->and($fit['bottom'])->toEqualWithDelta(415 / 480, 0.04)
+        ->and($fit['top_curve'])->toEqualWithDelta(65 / 480, 0.05);
+});
+
+test('a photo of a room without a cake is not taken for one', function () {
+    expect(app(DesignPhotoReader::class)->readFit(roomPhoto(withCake: false)))->toBeNull();
+});
+
+test('candles standing in a row across a cake are cut out one by one, down to their foot', function () {
+    $photo = imagecreatefrompng(roomPhoto());
+    $candles = [130 => [40, 90, 200], 200 => [220, 40, 90], 280 => [40, 150, 60], 350 => [230, 120, 30]];
+    foreach ($candles as $x => $color) {
+        imagefilledrectangle($photo, $x - 6, 60, $x + 6, 170, imagecolorallocate($photo, ...$color));
+    }
+    $file = tempnam(sys_get_temp_dir(), 'candles').'.png';
+    imagepng($photo, $file);
+
+    $toppings = app(DesignPhotoReader::class)->read($file)['toppings'];
+    usort($toppings, fn (array $one, array $other) => sin(deg2rad($one['angle'])) * $one['ring'] <=> sin(deg2rad($other['angle'])) * $other['ring']);
+
+    expect($toppings)->toHaveCount(4);
+    foreach (array_keys($candles) as $k => $x) {
+        [$width, $height] = getimagesizefromstring($toppings[$k]['webp']);
+        expect($toppings[$k]['kind'])->toBe('cutout')
+            ->and(sin(deg2rad($toppings[$k]['angle'])) * $toppings[$k]['ring'])->toEqualWithDelta(($x - 240) / 170, 0.06)
+            ->and($width)->toBeLessThan(24)
+            ->and($height)->toEqualWithDelta(111, 14);
+    }
+});
+
+test('a cake on a tall glass stand is measured without its stand, not taken for one seen from above', function () {
+    $photo = imagecreatetruecolor(480, 480);
+    imagefilledrectangle($photo, 0, 0, 479, 329, imagecolorallocate($photo, 128, 128, 130));
+    imagefilledrectangle($photo, 0, 330, 479, 479, imagecolorallocate($photo, 150, 95, 50));
+    $glass = imagecolorallocate($photo, 172, 150, 128);
+    imagefilledellipse($photo, 240, 325, 330, 60, $glass);
+    imagefilledrectangle($photo, 218, 340, 262, 430, $glass);
+    imagefilledellipse($photo, 240, 432, 140, 44, $glass);
+    imagefilledellipse($photo, 240, 318, 270, 34, imagecolorallocate($photo, 200, 150, 70));
+    $side = imagecolorallocate($photo, 236, 200, 212);
+    imagefilledellipse($photo, 240, 312, 236, 24, $side);
+    imagefilledrectangle($photo, 122, 180, 358, 312, $side);
+    imagefilledellipse($photo, 240, 180, 236, 20, imagecolorallocate($photo, 250, 244, 246));
+    $file = tempnam(sys_get_temp_dir(), 'stand').'.png';
+    imagepng($photo, $file);
+
+    $fit = app(DesignPhotoReader::class)->readFit($file);
+
+    expect($fit)->not->toBeNull()
+        ->and($fit['r'])->toEqualWithDelta(118 / 480, 0.02)
+        ->and($fit['bottom'])->toEqualWithDelta(324 / 480, 0.03)
+        ->and($fit['top_curve'])->toBeLessThan(0.08);
+});
+
+/** A glazed chocolate cake on white with chocolate kisses apart from each other on it, at the given angles (0 = the front). */
+function kissesPhoto(array $angles): string
+{
+    $photo = imagecreatetruecolor(600, 600);
+    imagefill($photo, 0, 0, 0xFEFEFE);
+    [$cx, $cy, $r, $b] = [300, 260, 220, 70];
+    imagefilledellipse($photo, $cx, $cy + 140, 2 * $r, 2 * $b + 16, 0x3A3536);
+    imagefilledrectangle($photo, $cx - $r, $cy, $cx + $r, $cy + 140, 0x3A3536);
+    imagefilledellipse($photo, $cx, $cy, 2 * $r, 2 * $b, 0x4A4547);
+    // A thin line piped round through them.
+    imageellipse($photo, $cx, $cy, (int) (1.7 * $r), (int) (1.7 * $b), 0xA06040);
+    usort($angles, fn (int $one, int $other) => cos(deg2rad($one)) <=> cos(deg2rad($other)));
+    foreach ($angles as $angle) {
+        [$across, $toward] = [0.82 * sin(deg2rad($angle)), 0.82 * cos(deg2rad($angle))];
+        $near = 1 / (1 - $toward / 5);
+        $x = (int) ($cx + $across * $near * $r);
+        $y = (int) ($cy + ($toward * $near - 0.208) / 1.042 * $b);
+        $half = (int) (32 * $near);
+        imagefilledellipse($photo, $x, $y, 2 * $half, (int) (2 * $half * $b / $r), 0x4A1A12);
+        imagefilledpolygon($photo, [$x - $half, $y, $x + $half, $y, $x + (int) ($half * 0.7), $y - (int) ($half * 0.7), $x, $y - (int) (1.5 * $half), $x - (int) ($half * 0.7), $y - (int) ($half * 0.7)], 0x4A1A12);
+    }
+    $file = tempnam(sys_get_temp_dir(), 'kisses').'.png';
+    imagepng($photo, $file);
+
+    return $file;
+}
+
+/** What SpacedRing reads off kissesPhoto(), whose cake is where it was drawn. */
+function spacedRing(array $angles): ?array
+{
+    $photo = imagecreatefrompng(kissesPhoto($angles));
+
+    return app(SpacedRing::class)->find($photo, $photo, 1, app(Silhouette::class)->find($photo), ['x' => 300, 'r' => 220, 'center' => 260, 'curve' => 70]);
+}
+
+test('like toppings standing apart but evenly round the top are read as one ring, painted out of the top', function () {
+    $reading = spacedRing([30, 90, 150, 210, 270, 330]);
+
+    expect($reading)->not->toBeNull();
+    $ring = $reading['toppings'][0];
+    expect($ring['count'])->toBe(6)
+        ->and($ring['kind'])->toBe('cutout')
+        ->and($ring['ring'])->toEqualWithDelta(0.82, 0.08)
+        ->and($ring['angle'])->toEqualWithDelta(30, 6)
+        ->and($ring['size'])->toEqualWithDelta(0.29, 0.05);
+
+    // Its picture is whole, up to its pointed tip.
+    [$width, $height] = getimagesizefromstring($ring['webp']);
+    expect($height / $width)->toBeGreaterThan(0.8);
+
+    // Where the front ones stood the top shows its own dark color; the back ones' tips are cleared.
+    $top = imagecreatefromstring($reading['top']);
+    $front = imagecolorsforindex($top, imagecolorat($top, 408, 300));
+    expect(abs($front['red'] - $front['blue']))->toBeLessThan(25)
+        ->and(imagecolorsforindex($top, imagecolorat($top, 220, 165))['alpha'])->toBeGreaterThan(100);
+});
+
+test('like toppings put unevenly on a top are not taken for a ring', function () {
+    expect(spacedRing([20, 65, 115, 290]))->toBeNull()
+        ->and(spacedRing([0, 40, 100, 150, 260]))->toBeNull();
 });

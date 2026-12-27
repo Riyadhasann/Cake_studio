@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { fillClear, paintTop, readTop, repeatSide, samePhoto } from './photo-wrap.js';
+import { photoTop } from './photo-top.js';
+import { runOut, toppingBody } from './topping-body.js';
+import { designBody, findPiping, topRelief } from './design-body.js';
 
 /*
  * A round layer cake that looks photographed rather than drawn: per layer a sponge and a cream band whose edges
@@ -46,10 +50,13 @@ export const DESIGN_EDGE = 1.2; // how far round from the front (radians) the ph
 export const DESIGN_TRUE = 0.4; // up to this angle from the front the side is exactly the photo; from there to the cake's edge it eases out to DESIGN_EDGE
 export const DESIGN_SHADE = 0.15; // how much a design's side darkens as it turns away (the photo has its own light)
 export const TOPPING_SINK = 0.08; // how much of a topping's picture sits below the top (it is pressed into the cream)
+export const STAND_IN = 0.08; // how much lower (share of the radius) a topping too deep for the top's back edge may show from the front, moved in so its body fits
 export const DESIGN_SPIN = 1.6; // turning speed of a design (OrbitControls units: 2 = one turn in 30 s)
 export const PLAIN_SPIN = 2; // turning speed of the plain cake (same units; one turn in 30 s)
 export const DESIGN_TILT = false; // true = a design with a top photo can be dragged up/down to look at its top; false = every design is held at its photo's height (an up/down swipe scrolls the page)
 export const DESIGN_TURN = 1; // which way a turn of photos goes round: 1 = each next photo shows the side that was on the right, -1 = on the left
+export const PLAIN_TOP = { dressed: 0.62, bare: 0.9, covered: 0.25 }; // the share of a design's top that must be plain for it to be painted in its own colors; less is a pattern, kept as photographed (bare: no toppings known, so anything lying on it would be lost). covered: with less than this showing between the toppings there is no pattern to keep, so it is painted anyway
+export const ENHANCE = { size: 520, edges: 0.7 }; // a design photo is enlarged until the cake's radius is this many pixels, and how much its edges are sharpened then (0 = not)
 export const TURN_BLEND = 0.35; // how wide (radians, at most) neighbouring photos of a turn cross-fade into each other
 export const PHOTO_TOP = 0.995; // a photo cake's printed picture: its radius as a share of the cake's (it covers the whole top and curves over the rounded edge)
 export const CONTACT_SHADE = 0.45; // how dark the soft shadow is where the cake stands on the plate (0 = none)
@@ -572,9 +579,9 @@ const DEFAULT_FIT = { x: 0.5, r: 0.4, top: 0.35, bottom: 0.65, top_curve: 0.065,
 const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0, oval: 1 };
 
 /**
- * A finished design: the photo projected back onto the cake it shows. Each point of the side takes the photo's
- * pixel for its angle round the cake and its height: the front as photographed (so seen from the front at the
- * photo's height it is the photo), easing in towards the sides (designAngle()), the back half its mirror image, so it continues without a seam; the top takes the photo's view of the top, squashed back to a circle.
+ * A finished design: the photo projected back onto the cake it shows. The side is the photo's front, with its sharp
+ * middle repeated round the rest (repeatSide() in photo-wrap.js); a plain top is painted in its own colors (readTop()),
+ * a patterned one takes the photo's view of it, squashed back to a circle.
  * toppings: [{ texture, count, ring, size, angle }] (see render()); cleanTop: the photo with them painted out of the top, or null.
  * turn: two or more photos round the cake (the cover first, same framing): the side is then unrolled from all of them
  * (turnTexture()), so the back and the sides are what was photographed there, not the front's mirror image.
@@ -589,115 +596,139 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
     // Photo heights, in photo widths: the unit radius (fit.r) is in widths too.
     const perWidth = (share) => share / aspect;
     const height = radius * perWidth(fit.bottom - fit.top) / fit.r;
-    const viewPhi = Math.PI / 2 - Math.asin(Math.min(0.9, perWidth(fit.top_curve) / fit.r));
+    // How far from above it was photographed. When the photo cuts the cake off at its sides, the widest part of the
+    // top's ellipse isn't in it and its curve reads too flat: the bottom's, seen longer, tells it better.
+    const tilt = fit.r > 0.5 ? Math.max(fit.top_curve, fit.bottom_curve * 0.95) : fit.top_curve;
+    const viewPhi = Math.PI / 2 - Math.asin(Math.min(0.9, perWidth(tilt) / fit.r));
 
     const map = photo.clone();
     map.anisotropy = anisotropy;
     map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
     map.needsUpdate = true;
-    // The photo's own colors and light (not relit), only darkening a little as the side turns away.
-    const material = photoMaterial(map, DESIGN_SHADE);
 
     const group = new THREE.Group();
-    const add = (mesh) => {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-        return mesh;
-    };
     // A photo point (shares of width and height) as a texture coordinate (v counts up from the bottom).
     const uvAt = (x, y) => [x, 1 - y];
 
-    // The side. Its angle round from the front (+z) is the photo's angle on the front half, mirrored on the back.
-    // With a turn of photos it keeps the cylinder's own coordinates (u = once round from the front, v = up) and wears
-    // the side unrolled from every photo instead.
-    const side = new THREE.CylinderGeometry(radius, radius, height, SEGMENTS, 8, true);
-    side.translate(0, height / 2, 0);
-    let sideMaterial = material;
-    if (turn.length > 1) {
-        const unrolled = new THREE.CanvasTexture(turnTexture(turn, turnFits(fit, frameFits, turn.length)));
-        unrolled.colorSpace = THREE.SRGBColorSpace;
-        unrolled.wrapS = THREE.RepeatWrapping; // round the back the last column meets the first
-        unrolled.wrapT = THREE.ClampToEdgeWrapping;
-        unrolled.anisotropy = anisotropy;
-        sideMaterial = photoMaterial(unrolled, DESIGN_SHADE);
-    } else {
-        const position = side.attributes.position;
-        const uv = side.attributes.uv;
-        for (let i = 0; i < position.count; i++) {
-            const theta = Math.atan2(position.getX(i), position.getZ(i));
-            const round = Math.abs(theta) <= Math.PI / 2 ? Math.abs(theta) : Math.PI - Math.abs(theta);
-            const phi = Math.sign(theta) * designAngle(round);
-            const t = position.getY(i) / height; // 0 at the bottom
-            const bottom = fit.bottom - fit.bottom_curve * (1 - Math.cos(phi));
-            const top = fit.top - fit.top_curve * (1 - Math.cos(phi));
-            uv.setXY(i, ...uvAt(fit.x + fit.r * Math.sin(phi), bottom + (top - bottom) * t));
-        }
-    }
-    add(new THREE.Mesh(side, sideMaterial));
+    // The side, unrolled (u = once round from the front, v = up).
+    // One photo (or the same one sent several times, which shows no other side) is repeated round the cake.
+    const cover = pixelsOf(photo.image, 2048);
+    const picture = sharpened(cover, fit);
+    const reads = [cover, ...turn.slice(1).map((frame) => pixelsOf(frame.image, 2048))];
+    const distinct = reads.length > 1 && reads.every((a, i) => reads.slice(0, i).every((b) => !samePhoto(a, b)));
+    const unrolled = new THREE.CanvasTexture(distinct ? turnTexture(reads, turnFits(fit, frameFits, reads.length)) : repeatTexture(pixelsOf(picture, 2048), fit));
+    unrolled.colorSpace = THREE.SRGBColorSpace;
+    unrolled.wrapS = THREE.RepeatWrapping; // round the back the last column meets the first
+    unrolled.wrapT = THREE.ClampToEdgeWrapping;
+    unrolled.anisotropy = anisotropy;
+    const sidePixels = pixelsOf(unrolled.image, 2048);
 
     // The top: a point (x, z) on it is seen in the photo across the ellipse of the top (z towards the camera is lower).
-    const top = new THREE.CircleGeometry(radius, SEGMENTS);
-    top.rotateX(-Math.PI / 2);
-    const topPosition = top.attributes.position;
-    const topUv = top.attributes.uv;
-    for (let i = 0; i < topPosition.count; i++) {
-        const x = topPosition.getX(i) / radius;
-        const z = topPosition.getZ(i) / radius;
-        topUv.setXY(i, ...uvAt(fit.x + fit.r * x, fit.top - fit.top_curve + fit.top_curve * z));
-    }
+    let topUv = (x, z) => uvAt(fit.x + fit.r * x, fit.top - fit.top_curve + fit.top_curve * z);
+    let relief = null;
     // The top without the photo's toppings printed on it (they stand on it instead), so nothing smears as it turns:
     // the photo with them painted out when the server made one, else their colors filled away here. A photo taken
     // straight down onto the top replaces all that: its round top is laid flat, turned so its front is the cover's.
+    const isTopping = toppingColors(cover, fit, toppings.map((t) => t.texture).filter(Boolean));
+    const face = readTop(cover, fit, isTopping, toppings.map((t) => ({
+        count: t.count || 1, ring: t.ring || 0, size: t.size || 0, angle: t.angle || 0,
+        tall: modelled(t) || !t.texture ? 0.8 : t.texture.image.height / t.texture.image.width,
+    })));
+    // Without a photo of the top, the toppings lying on it (piping, roses, curls) are raised from the cover's view of
+    // it. Toppings already cut out stand on it by themselves: then only what is left on the painted top is raised.
+    const topView = cleanTop ? pixelsOf(cleanTop.image, 2048) : cover;
+    const raised = !topPhoto && (cleanTop || !toppings.length) ? raisedTop((cleanTop ?? photo).image, topView, fit, cleanTop ? cover : null) : null;
+    let bareMap = null;
+    let toppingMap = null;
     let topMap = map;
-    if (topPhoto) {
+    if (raised) {
+        const seen = raised.bleed(pixelsOf(cleanTop ? sharpened(topView, fit) : picture, 2048));
+        topMap = new THREE.CanvasTexture(canvasOf(seen));
+        toppingMap = new THREE.CanvasTexture(canvasOf(raised.atlas(seen)));
+        toppingMap.anisotropy = anisotropy;
+        bareMap = new THREE.CanvasTexture(canvasOf(raised.clean));
+        topMap.colorSpace = toppingMap.colorSpace = bareMap.colorSpace = THREE.SRGBColorSpace;
+    } else if (topPhoto) {
         const tf = { ...DEFAULT_TOP_FIT, ...(topPhoto.fit ?? {}) };
         const across = (topPhoto.texture.image?.width || 1) / (topPhoto.texture.image?.height || 1); // r is in widths
         const a = THREE.MathUtils.degToRad(tf.turn);
-        for (let i = 0; i < topPosition.count; i++) {
-            const x = topPosition.getX(i) / radius;
-            const z = topPosition.getZ(i) / radius;
+        topUv = (x, z) => {
             const px = x * Math.cos(a) - z * Math.sin(a);
             const py = x * Math.sin(a) + z * Math.cos(a);
-            topUv.setXY(i, ...uvAt(tf.x + tf.r * px, tf.y + tf.r * across * tf.oval * py));
+            return uvAt(tf.x + tf.r * px, tf.y + tf.r * across * tf.oval * py);
+        };
+        // A cut-out picture of the toppings alone has see-through parts: the top's own color shows there,
+        // and the toppings stand up from it.
+        const pixels = pixelsOf(topPhoto.texture.image, 2048);
+        relief = topRelief(pixels, topUv);
+        if (face && fillClear(pixels, face.middle)) {
+            topMap = new THREE.CanvasTexture(canvasOf(pixels));
+            topMap.colorSpace = THREE.SRGBColorSpace;
+        } else {
+            topMap = topPhoto.texture.clone();
         }
-        topMap = topPhoto.texture.clone();
         topMap.wrapS = topMap.wrapT = THREE.ClampToEdgeWrapping;
         topMap.needsUpdate = true;
     } else if (cleanTop) {
         topMap = cleanTop.clone();
         topMap.wrapS = topMap.wrapT = THREE.ClampToEdgeWrapping;
         topMap.needsUpdate = true;
+    } else if (face && (face.seen < PLAIN_TOP.covered || face.share >= (toppings.length ? PLAIN_TOP.dressed : PLAIN_TOP.bare))) {
+        // A plain top is painted in its own colors, seen from above: nothing stretched, no background at its edge.
+        topUv = (x, z) => [0.5 + x / 2, 0.5 - z / 2];
+        topMap = new THREE.CanvasTexture(canvasOf(paintTop(face.share < 0.5 ? [face.base] : face.rings)));
+        topMap.colorSpace = THREE.SRGBColorSpace;
     } else if (toppings.length) {
-        topMap = cleanTopTexture(photo, fit, toppings.map((t) => t.texture));
+        topMap = cleanTopTexture(photo, fit, isTopping);
     }
     topMap.anisotropy = anisotropy;
-    add(new THREE.Mesh(top, photoMaterial(topMap, 0))).position.y = height;
-    if (sideMaterial !== material && topMap !== map) { // the photo's own copy ended up unused
-        material.dispose();
-        map.dispose();
-    }
+    // One surface for side, piping, rounded edge and top, in the photo's own colors and light (not relit), only
+    // darkening a little as the side turns away.
+    const { geometry, topY } = designBody({ radius, height, side: sidePixels, piping: findPiping(sidePixels), topUv, relief, raised });
+    const body = new THREE.Mesh(geometry, photoMaterial(unrolled, DESIGN_SHADE, topMap, bareMap, raised?.view, toppingMap));
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+    if (topMap !== map) map.dispose(); // the photo's own copy ended up unused
 
     // Toppings the photos showed to be swirls, kisses or balls are modelled in 3D, in their color, where they are.
-    toppings.filter(modelled).forEach((topping) => group.add(makeTopping(topping, radius, height)));
+    toppings.filter(modelled).forEach((topping) => group.add(makeTopping(topping, radius, topY)));
 
-    // The rest, cut out of the photo, standing on the top where the photo has them, so they go round with the
-    // cake. Each always faces the camera: piped and piled toppings look much the same from every side.
+    // The rest, cut out of the photo, as bodies standing on the top where the photo has them (toppingBody()): they go
+    // round with the cake, their backs the mirror image of their fronts. Those of a ring face outwards.
     const fading = [];
     toppings.filter((topping) => !modelled(topping) && topping.texture).forEach(({ texture, count, ring, size, angle }) => {
-        const map = texture.clone(); // the loaded picture stays for the next pick
-        map.needsUpdate = true;
-        const material = new THREE.SpriteMaterial({ map, alphaTest: 0.4, toneMapped: false, transparent: Boolean(topPhoto) });
+        const { geometry, picture } = toppingGeometry(texture.image, count > 1);
+        if (!geometry) return;
+        const map = new THREE.CanvasTexture(picture);
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = anisotropy;
+        const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, toneMapped: false, transparent: Boolean(topPhoto) });
         fading.push(material);
         const width = size * radius;
-        const tall = width * (texture.image.height / texture.image.width);
+        // It stands upright, and the photo, looking down at it, shows it a little less tall than it is.
+        const tall = width * Math.min(1.25, 1 / Math.sin(viewPhi));
+        const sunk = TOPPING_SINK * tall * (texture.image.height / texture.image.width);
+        // One standing by itself at the back (or front) edge, too deep to stand there, is moved in: its body would else
+        // be cut off flat at the rim.
+        const place = count === 1 ? stoodIn(geometry, width / radius, ring, THREE.MathUtils.degToRad(angle), Math.cos(viewPhi)) : null;
         for (let i = 0; i < count; i++) {
             const around = THREE.MathUtils.degToRad(angle) + (i / count) * Math.PI * 2;
-            const sprite = new THREE.Sprite(material);
-            sprite.center.set(0.5, TOPPING_SINK); // stands on the top, sunk in a little
-            sprite.scale.set(width, tall, 1);
-            sprite.position.set(Math.sin(around) * ring * radius, height, Math.cos(around) * ring * radius);
-            group.add(sprite);
+            const body = new THREE.Mesh(count === 1 ? withinRim(geometry, width / radius, place.x, place.z) : geometry, material);
+            const scale = count === 1 ? 1 : 0.96 + hash(i, count, 7) * 0.08; // each of a ring a little larger or smaller, as piped by hand
+            body.scale.set(width * scale, tall * scale, width * scale);
+            const [x, z] = place ? [place.x, place.z] : [Math.sin(around) * ring, Math.cos(around) * ring];
+            body.position.set(x * radius, topY - sunk, z * radius);
+            if (count > 1) body.rotation.y = around;
+            group.add(body);
+            if (count === 1) continue;
+            const shade = new THREE.Mesh(
+                shared('topping-shade', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+                new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, opacity: 0.45, depthWrite: false }),
+            );
+            shade.scale.set(width * 1.5, 1, width * 1.5);
+            shade.position.set(body.position.x, topY + 0.004, body.position.z);
+            group.add(shade);
         }
     });
 
@@ -709,7 +740,69 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
     return { group, height, foot, viewPhi, tilts: Boolean(topPhoto) };
 }
 
-/** Whether a design's topping is drawn as a 3D shape (else its cut-out picture stands on the top). */
+/** photoTop(), kept for the picture and fit it was last read with: changing a topping or going back to a design is then instant. */
+const raisedTops = new WeakMap();
+function raisedTop(image, pixels, fit, cover) {
+    const key = JSON.stringify(fit);
+    const before = raisedTops.get(image);
+    if (before?.key === key) return before.top;
+    const top = photoTop(pixels, fit, cover?.width === pixels.width && cover.height === pixels.height ? cover : null);
+    raisedTops.set(image, { key, top });
+
+    return top;
+}
+
+/** toppingBody() of a loaded cut-out and the picture it wears, kept for the cut-out: changing a topping or going back to a design is then instant. */
+const toppingBodies = new WeakMap();
+function toppingGeometry(image, allRound) {
+    if (!toppingBodies.has(image)) toppingBodies.set(image, {});
+    const kept = toppingBodies.get(image);
+    if (!kept[allRound]) {
+        const pixels = pixelsOf(image, 512);
+        const geometry = toppingBody(pixels, allRound);
+        if (geometry) geometry.userData.shared = true;
+        kept[allRound] = { geometry, picture: canvasOf(runOut(pixels)) };
+    }
+
+    return kept[allRound];
+}
+
+/**
+ * Where a single topping stands on the top (shares of the radius), moved straight towards the middle's line as far as
+ * its body needs to stay over the top. Across it stays where the photo has it; seen from the photo's height (down:
+ * how much a step back shows as a step up) it may only sink a little, so the front still looks like the photo.
+ */
+function stoodIn(geometry, width, ring, around, down) {
+    const [x, z] = [Math.sin(around) * ring, Math.cos(around) * ring];
+    const { position } = geometry.attributes;
+    let most = Infinity; // how far from the middle's line it can stand
+    for (let k = 0; k < position.count; k++) {
+        const room = 0.95 ** 2 - (x + position.getX(k) * width) ** 2;
+        most = Math.min(most, Math.sqrt(Math.max(0, room)) - Math.abs(position.getZ(k)) * width);
+    }
+    const move = Math.min(Math.max(0, Math.abs(z) - Math.max(0, most)), STAND_IN / Math.max(0.01, down));
+
+    return { x, z: z - Math.sign(z) * move };
+}
+
+/** A topping's body (width: shares of the radius; standing at x, z) drawn in to the rim where it would hang over it. */
+function withinRim(geometry, width, x, z) {
+    const { position } = geometry.attributes;
+    let bent = null;
+    for (let k = 0; k < position.count; k++) {
+        const [px, pz] = [x + position.getX(k) * width, z + position.getZ(k) * width];
+        const out = Math.hypot(px, pz);
+        if (out <= 0.95) continue;
+        bent ??= geometry.clone();
+        bent.attributes.position.setX(k, ((px * 0.95) / out - x) / width);
+        bent.attributes.position.setZ(k, ((pz * 0.95) / out - z) / width);
+    }
+    if (bent) bent.userData = {};
+
+    return bent ?? geometry;
+}
+
+/** Whether a design's topping is drawn as a 3D shape (else its cut-out picture is given a body). */
 function modelled(topping) {
     return ['swirl', 'kiss', 'ball'].includes(topping?.kind);
 }
@@ -724,7 +817,7 @@ function makeTopping({ kind, color, count, ring, size, angle }, radius, topY) {
     const tone = new THREE.Color(color || '#f4ead8');
     const look = TOPPING_LOOK[kind];
     const geometry = shared(`${kind}:${half.toFixed(3)}`, () => TOPPING_SHAPES[kind](half));
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: look.roughness, emissive: tone, emissiveIntensity: look.glow });
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: look.roughness, emissive: tone, emissiveIntensity: look.glow, vertexColors: Boolean(geometry.attributes.color) });
     const total = Math.max(1, Math.round(count || 1));
     const mesh = new THREE.InstancedMesh(geometry, material, total);
     mesh.castShadow = true;
@@ -767,7 +860,7 @@ function makeTopping({ kind, color, count, ring, size, angle }, radius, topY) {
 
 /** How each modelled topping looks: how shiny (roughness), how much its own color glows, how far it sits in the top. */
 const TOPPING_LOOK = {
-    swirl: { roughness: 0.85, glow: 0.22, sink: 0.08 },
+    swirl: { roughness: 0.85, glow: 0.1, sink: 0.08 },
     kiss: { roughness: 0.38, glow: 0.12, sink: 0.05 },
     ball: { roughness: 0.22, glow: 0.14, sink: 0.25 },
 };
@@ -789,19 +882,22 @@ const TOPPING_SHAPES = {
 function swirlGeometry(half) {
     const radial = 120;
     const rings = 40;
-    const ridges = 9;
+    const ridges = 7;
     const positions = [];
     const indices = [];
+    const shades = []; // darker down in the grooves, where less light reaches
     for (let j = 0; j <= rings; j++) {
         const v = j / rings;
-        // A dome: wide and steep at the foot, rounding over to a small peak.
-        const profile = half * Math.pow(1 - v, 0.55) * (1 - 0.08 * v);
+        // A dome as piped with a star nozzle: wide and steep at the foot, drawn up to a small peak.
+        const profile = half * Math.pow(1 - v, 0.48) * (1 - 0.32 * v);
         for (let i = 0; i <= radial; i++) {
             const a = (i / radial) * Math.PI * 2;
             // The ridges turn round as they rise (piped in a spiral), deepest halfway up.
-            const groove = Math.cos(ridges * (a + v * 2.6));
-            const r = profile * (1 + 0.14 * groove * Math.sin(Math.PI * Math.min(1, v * 1.2 + 0.1)));
-            const y = half * 1.05 * (v + 0.06 * groove * v * (1 - v) * 4);
+            const groove = Math.cos(ridges * (a + v * 1.5));
+            const r = profile * (1 + 0.17 * groove * Math.sin(Math.PI * Math.min(1, v * 0.8 + 0.2)));
+            const y = half * 1.28 * (v + 0.04 * groove * v * (1 - v) * 4);
+            const lit = 1 - 0.34 * (0.5 - 0.5 * groove) * (1 - v * v) - 0.12 * (1 - v) * (1 - v);
+            shades.push(lit, lit, lit);
             positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
         }
     }
@@ -814,6 +910,7 @@ function swirlGeometry(half) {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     smoothSeam(geometry);
@@ -825,16 +922,19 @@ function swirlGeometry(half) {
 function kissGeometry(half) {
     const radial = 96;
     const rings = 40;
-    const ridges = 8;
+    const ridges = 11;
     const positions = [];
     const indices = [];
+    const shades = []; // darker down in the grooves, where less light reaches
     for (let j = 0; j <= rings; j++) {
         const v = j / rings;
-        // A rounded shoulder near the foot, then a concave sweep up to the tip.
-        const profile = half * Math.pow(1 - v, 1.5) * (0.9 + 0.1 * Math.sin(Math.min(v / 0.15, 1) * (Math.PI / 2)));
+        // A rounded shoulder near the foot, then nearly straight up to the tip.
+        const profile = half * Math.pow(1 - v, 1.1) * (0.9 + 0.1 * Math.sin(Math.min(v / 0.15, 1) * (Math.PI / 2)));
         for (let i = 0; i <= radial; i++) {
             const a = (i / radial) * Math.PI * 2;
-            const r = profile * (1 + 0.13 * Math.cos(ridges * a + v * 2.4) * (1 - v));
+            const r = profile * (1 + 0.12 * Math.cos(ridges * a + v * 0.8) * (1 - v * v));
+            const lit = 1 - 0.4 * (0.5 - 0.5 * Math.cos(ridges * a + v * 0.8)) * (1 - v);
+            shades.push(lit, lit, lit);
             positions.push(Math.cos(a) * r, v * half * 1.7, Math.sin(a) * r);
         }
     }
@@ -847,6 +947,7 @@ function kissGeometry(half) {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     smoothSeam(geometry);
@@ -915,13 +1016,11 @@ function turnFits(fit, measured, n) {
  * cover's brightness first, so a photo taken in slightly different light doesn't show as a band. fits holds the fit
  * to read each photo with (turnFits()); fits[0] is the cover's.
  */
-function turnTexture(photos, fits) {
+function turnTexture(reads, fits) {
     const fit = fits[0];
-    const reads = photos.map((photo) => pixelsOf(photo.image, 2048));
     const cover = reads[0];
     const n = reads.length;
-    const width = Math.min(2048, Math.max(1024, Math.round((2 * Math.PI * fit.r * cover.width) / 256) * 256));
-    const height = Math.min(1024, Math.max(128, Math.round((fit.bottom - fit.top) * cover.height * 1.25)));
+    const [width, height] = sideSize(cover, fit);
 
     // Each photo's brightness gain: the middle of its side, against the cover's.
     const brightness = ({ data, width: w, height: h }, fit) => {
@@ -997,6 +1096,64 @@ function turnTexture(photos, fits) {
         }
     }
     ctx.putImageData(image, 0, 0);
+
+    return canvas;
+}
+
+/**
+ * A photo as a canvas, a small one enlarged smoothly and its edges made crisp again: on the stage a design is shown
+ * larger than many photos are. A photo large enough stays as it is.
+ */
+function sharpened(photo, fit) {
+    const source = canvasOf(photo);
+    const scale = Math.min(3, ENHANCE.size / (fit.r * photo.width), 2048 / Math.max(photo.width, photo.height));
+    if (scale < 1.15) return source;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(photo.width * scale);
+    canvas.height = Math.round(photo.height * scale);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    // What differs from its own soft copy is an edge: that difference is added once more.
+    const { width, height } = canvas;
+    const image = ctx.getImageData(0, 0, width, height);
+    const before = image.data.slice();
+    const reach = Math.max(1, Math.round(scale));
+    for (let y = reach; y < height - reach; y++) {
+        for (let x = reach; x < width - reach; x++) {
+            const i = (y * width + x) * 4;
+            for (let c = i; c < i + 3; c++) {
+                const around = (before[c - reach * 4] + before[c + reach * 4] + before[c - reach * width * 4] + before[c + reach * width * 4]) / 4;
+                const edge = before[c] - around;
+                // Faint differences are the photo's noise: left as they are.
+                if (Math.abs(edge) > 2) image.data[c] = before[c] + Math.max(-28, Math.min(28, edge * ENHANCE.edges));
+            }
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+
+    return canvas;
+}
+
+/** How large to unroll a design's side, for the detail its photo has. */
+function sideSize(cover, fit) {
+    return [
+        Math.min(2048, Math.max(1024, Math.round((2 * Math.PI * fit.r * cover.width) / 256) * 256)),
+        Math.min(1024, Math.max(128, Math.round((fit.bottom - fit.top) * cover.height * 1.25))),
+    ];
+}
+
+/** The side of a design with one photo, as a canvas laid out like turnTexture()'s (repeatSide()). */
+function repeatTexture(cover, fit) {
+    return canvasOf(repeatSide(cover, fit, ...sideSize(cover, fit)));
+}
+
+/** Pixels ({ data, width, height }) as a canvas. */
+function canvasOf({ data, width, height }) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
 
     return canvas;
 }
@@ -1556,58 +1713,59 @@ function topMaterial(cream, loaded, radius, anisotropy) {
     });
 }
 
-/**
- * A design photo with the toppings taken off its top: inside the top's ellipse, pixels of a color the topping
- * cut-outs are made of (and that is no more common on the top than in the cut-outs, so the top's own colors stay)
- * are filled from the nearest kept pixel along their row.
- */
-function cleanTopTexture(photo, fit, cutouts) {
+/** Tells a topping's colors from the top's: more common in the cut-outs than on the top. Returns (r, g, b) => boolean. */
+function toppingColors({ data, width, height }, fit, cutouts) {
     const bin = (r, g, b) => ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-    const read = (image) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(image, 0, 0);
-        return { canvas, ctx, pixels: ctx.getImageData(0, 0, image.width, image.height) };
-    };
 
     // How common each color is in the cut-outs.
     const cutoutShare = new Float32Array(4096);
     let cutoutTotal = 0;
     cutouts.forEach((texture) => {
-        const { data } = read(texture.image).pixels;
-        for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 128) continue;
-            cutoutShare[bin(data[i], data[i + 1], data[i + 2])]++;
+        const { data: pixels } = pixelsOf(texture.image, 2048);
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] < 128) continue;
+            cutoutShare[bin(pixels[i], pixels[i + 1], pixels[i + 2])]++;
             cutoutTotal++;
         }
     });
-    if (!cutoutTotal) return photo;
+    if (!cutoutTotal) return () => false;
 
-    const { canvas, ctx, pixels } = read(photo.image);
+    // How common each color is on the top.
+    const cx = fit.x * width;
+    const r = fit.r * width;
+    const centerY = (fit.top - fit.top_curve) * height;
+    const b = fit.top_curve * height;
+    const topShare = new Float32Array(4096);
+    let topTotal = 0;
+    for (let y = Math.max(0, Math.floor(centerY - b)); y <= Math.min(height - 1, centerY + b); y++) {
+        for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, cx + r); x++) {
+            if (((x - cx) / r) ** 2 + ((y - centerY) / b) ** 2 > 1) continue;
+            const i = (y * width + x) * 4;
+            topShare[bin(data[i], data[i + 1], data[i + 2])]++;
+            topTotal++;
+        }
+    }
+
+    return (red, green, blue) => {
+        const k = bin(red, green, blue);
+        return cutoutShare[k] / cutoutTotal > 0.001 && topShare[k] / topTotal <= cutoutShare[k] / cutoutTotal;
+    };
+}
+
+/**
+ * A design photo with the toppings taken off its top: inside the top's ellipse, pixels of a color the topping
+ * cut-outs are made of (and that is no more common on the top than in the cut-outs, so the top's own colors stay)
+ * are filled from the nearest kept pixel along their row.
+ */
+function cleanTopTexture(photo, fit, isTopping) {
+    const pixels = pixelsOf(photo.image, 4096);
     const { width, height, data } = pixels;
     const cx = fit.x * width;
     const r = fit.r * width;
     const centerY = (fit.top - fit.top_curve) * height;
     const b = fit.top_curve * height;
     const inside = (x, y) => ((x - cx) / r) ** 2 + ((y - centerY) / b) ** 2 <= 1;
-
-    // How common each color is on the top.
-    const topShare = new Float32Array(4096);
-    let topTotal = 0;
-    for (let y = Math.floor(centerY - b); y <= centerY + b; y++) {
-        for (let x = Math.floor(cx - r); x <= cx + r; x++) {
-            if (!inside(x, y)) continue;
-            const i = (y * width + x) * 4;
-            topShare[bin(data[i], data[i + 1], data[i + 2])]++;
-            topTotal++;
-        }
-    }
-    const topping = (i) => {
-        const k = bin(data[i], data[i + 1], data[i + 2]);
-        return cutoutShare[k] / cutoutTotal > 0.001 && topShare[k] / topTotal <= cutoutShare[k] / cutoutTotal;
-    };
+    const topping = (i) => isTopping(data[i], data[i + 1], data[i + 2]);
 
     for (let y = Math.max(0, Math.floor(centerY - b)); y <= Math.min(height - 1, centerY + b); y++) {
         const row = [];
@@ -1625,23 +1783,50 @@ function cleanTopTexture(photo, fit, cutouts) {
             data[to + 2] = data[from + 2];
         });
     }
-    ctx.putImageData(pixels, 0, 0);
 
-    const texture = new THREE.CanvasTexture(canvas);
+    const texture = new THREE.CanvasTexture(canvasOf(pixels));
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
 }
 
-/** A design photo shown as it is (no tone mapping, no relighting), darkened by `shade` where the surface turns away. */
-function photoMaterial(map, shade) {
+/**
+ * A design photo shown as it is (no tone mapping, no relighting), darkened by `shade` where the surface turns away.
+ * bareMap: the top without its toppings, for a raised top (designBody()'s raised): shown where they hide it in the photo;
+ * toppingMap: the toppings' own pictures (photoTop()'s atlas()).
+ */
+function photoMaterial(map, shade, topMap, bareMap = null, view = null, toppingMap = null) {
     return new THREE.ShaderMaterial({
-        uniforms: { map: { value: map }, shade: { value: shade } },
+        defines: bareMap ? { RAISED: '' } : {},
+        uniforms: { map: { value: map }, shade: { value: shade }, topMap: { value: topMap }, bareMap: { value: bareMap }, toppingMap: { value: toppingMap },
+            lookDown: { value: view ? new THREE.Vector2(view.sin, view.cos) : null }, photoAt: { value: view ? new THREE.Vector4(view.x, view.y, view.u, view.v) : null } },
         vertexShader: `
+            attribute vec2 uv1;
+            attribute float onTop;
+            varying vec2 vTopUv;
+            varying float vOnTop;
             varying vec2 vUv;
             varying vec3 vNormal;
             varying vec3 vView;
+            #ifdef RAISED
+                attribute vec3 spot;
+                attribute vec3 middle;
+                attribute vec2 bare;
+                attribute vec3 tile;
+                flat varying vec3 vTile;
+                varying vec3 vSpot;
+                flat varying vec3 vMiddle;
+                varying vec2 vBare;
+            #endif
             void main() {
                 vUv = uv;
+                vTopUv = uv1;
+                vOnTop = onTop;
+                #ifdef RAISED
+                    vSpot = spot;
+                    vMiddle = middle;
+                    vBare = bare;
+                    vTile = tile;
+                #endif
                 vec4 position = modelViewMatrix * vec4(position, 1.0);
                 vNormal = normalize(normalMatrix * normal);
                 vView = normalize(-position.xyz);
@@ -1649,13 +1834,52 @@ function photoMaterial(map, shade) {
             }`,
         fragmentShader: `
             uniform sampler2D map;
+            uniform sampler2D topMap;
             uniform float shade;
+            varying vec2 vTopUv;
+            varying float vOnTop;
             varying vec2 vUv;
             varying vec3 vNormal;
             varying vec3 vView;
+            #ifdef RAISED
+                uniform sampler2D bareMap;
+                uniform sampler2D toppingMap;
+                flat varying vec3 vTile;
+                uniform vec2 lookDown;
+                uniform vec4 photoAt;
+                varying vec3 vSpot;
+                flat varying vec3 vMiddle;
+                varying vec2 vBare;
+            #endif
             void main() {
                 float facing = pow(max(dot(normalize(vNormal), normalize(vView)), 0.0), 0.5);
-                gl_FragColor = vec4(texture2D(map, vUv).rgb * (1.0 - shade * (1.0 - facing)), 1.0);
+                #ifdef RAISED
+                    // Where the photo shows this point.
+                    vec2 at = vSpot.xy * min(1.0, 0.985 / max(0.001, length(vSpot.xy)));
+                    vec2 seen = vec2(at.x, at.y * lookDown.x - vSpot.z * lookDown.y);
+                    vec3 top = texture2D(topMap, vec2(photoAt.x + seen.x * photoAt.z, 1.0 - photoAt.y - seen.y * photoAt.w)).rgb;
+                    // Once the cake has turned, what the photo couldn't show is seen too.
+                    float turned = smoothstep(0.02, 0.16, 1.0 - normalize(cameraPosition.xz).y);
+                    if (vMiddle.z > 0.5) {
+                        // A topping wears its own picture, fixed to it, on its front, back and both sides, each the
+                        // mirror image of the next, so they join without a seam and it is whole from everywhere.
+                        vec2 out2 = vSpot.xy - vMiddle.xy;
+                        vec2 face = abs(out2.x) > abs(out2.y) ? vec2(out2.x > 0.0 ? out2.y : -out2.y, abs(out2.x)) : vec2(out2.y > 0.0 ? out2.x : -out2.x, abs(out2.y));
+                        vec3 off = vec3(face, max(0.0, vSpot.z));
+                        vec2 across = vec2(off.x, off.y * lookDown.x - off.z * lookDown.y);
+                        float share = min(1.0, length(across) / max(0.001, length(off)));
+                        float past = max(0.0, asin(share) - 0.785398); // readAt() in photo-top.js
+                        float read = share <= 0.707107 ? share : 0.707107 + 0.707107 * past - 0.49 * past * past;
+                        across *= read / max(0.001, share) * vTile.z;
+                        top = mix(top, texture2D(toppingMap, vec2(vTile.x + across.x, 1.0 - vTile.y - across.y)).rgb, turned);
+                    } else {
+                        top = mix(top, texture2D(bareMap, vec2(0.5 + vSpot.x * 0.5, 0.5 - vSpot.y * 0.5)).rgb, mix(vBare.x, vBare.y, turned));
+                    }
+                #else
+                    vec3 top = texture2D(topMap, vTopUv).rgb;
+                #endif
+                vec3 color = mix(texture2D(map, vUv).rgb, top, vOnTop);
+                gl_FragColor = vec4(color * (1.0 - shade * (1.0 - vOnTop) * (1.0 - facing)), 1.0);
                 #include <colorspace_fragment>
             }`,
         toneMapped: false,
@@ -1895,7 +2119,7 @@ function disposeGroup(group) {
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.filter(Boolean).forEach((material) => {
             if (own(material.map)) material.map.dispose();
-            if (own(material.uniforms?.map?.value)) material.uniforms.map.value.dispose();
+            ['map', 'topMap', 'bareMap', 'toppingMap'].map((name) => material.uniforms?.[name]?.value).filter(own).forEach((texture) => texture.dispose());
             material.dispose();
         });
     });

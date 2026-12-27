@@ -22,7 +22,7 @@ class UpdateCakeDesignFitRequest extends FormRequest
     public function rules(): array
     {
         $rules = array_map(fn () => ['required', 'numeric', 'min:0', 'max:1'], CakeDesign::DEFAULT_FIT);
-        $rules['r'] = ['required', 'numeric', 'min:0.05', 'max:0.5'];
+        $rules['r'] = ['required', 'numeric', 'min:0.05', 'max:'.CakeDesign::MAX_RADIUS];
         $rules['bottom'][] = 'gt:top';
         $rules['top_curve'] = ['required', 'numeric', 'min:0', 'max:0.3'];
         $rules['bottom_curve'] = ['required', 'numeric', 'min:0', 'max:0.3'];

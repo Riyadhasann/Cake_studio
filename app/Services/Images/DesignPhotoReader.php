@@ -4,21 +4,29 @@ namespace App\Services\Images;
 
 use App\Models\CakeDesign;
 use App\Services\Images\DesignPhoto\CakeFitter;
+use App\Services\Images\DesignPhoto\Pixels;
+use App\Services\Images\DesignPhoto\SceneOutline;
 use App\Services\Images\DesignPhoto\Silhouette;
+use App\Services\Images\DesignPhoto\SpacedRing;
 use App\Services\Images\DesignPhoto\TopPainter;
+use App\Services\Images\DesignPhoto\ToppingCutter;
 use App\Services\Images\DesignPhoto\ToppingFinder;
+use App\Services\Images\DesignPhoto\ToppingRing;
 use App\Services\Images\DesignPhoto\ToppingShapes;
 use App\Services\PublicUploads;
 use GdImage;
 
 /**
- * Reads a cake design photo (a cake on a stand, on a transparent or plain background) the way the bundled designs
+ * Reads a cake design photo (a cake on a stand or a table, on a plain background or in a real place) the way the bundled designs
  * were fitted by hand, so an uploaded design turns in 3D like them: where the cake sits (CakeDesign::$fit) and the
  * toppings standing up from its top, cut out of the photo (CakeDesign::$toppings). It also finds the cake's round top
  * in a photo taken straight down onto it (CakeDesign::$top_fit), and tells what each topping is (ToppingShapes) so the 3D
  * cake can model it; with a top photo the toppings are read off it instead (every one shows from above).
  *
  * It only runs the steps and stores the result; each step is its own class in DesignPhoto/.
+ *
+ * @phpstan-import-type Cake from Silhouette
+ * @phpstan-import-type FitPixels from CakeFitter
  */
 class DesignPhotoReader
 {
@@ -31,13 +39,20 @@ class DesignPhotoReader
     /** Top photos are read this small for their toppings: they are large and few. */
     private const TOP_READ_SIZE = 360;
 
+    /** Photos are cut by hand at up to this size: sharp enough for the 3D cake, and light on memory. */
+    private const TRACE_SIZE = 1400;
+
     public function __construct(
         private PublicUploads $uploads,
         private Silhouette $silhouette,
         private CakeFitter $fitter,
+        private SceneOutline $scene,
         private ToppingFinder $toppings,
         private TopPainter $painter,
+        private ToppingCutter $cutter,
         private ToppingShapes $shapes,
+        private ToppingRing $ring,
+        private SpacedRing $spaced,
     ) {}
 
     /**
@@ -81,10 +96,26 @@ class DesignPhotoReader
     public function readFit(string $file): ?array
     {
         $photo = $this->open($file, self::READ_SIZE);
-        $cake = $photo ? $this->silhouette->find($photo) : null;
-        $fit = $cake ? $this->fitter->fit($photo, $cake) : null;
+        $found = $photo ? $this->locate($photo) : null;
 
-        return $fit ? $fit['shares'] : null;
+        return $found ? $found['fit']['shares'] : null;
+    }
+
+    /**
+     * The cake in a photo and where it sits: told from a plain background, or found in the place it was photographed.
+     *
+     * @return array{cake: Cake, fit: array{shares: array<string, float>, pixels: FitPixels}}|null
+     */
+    private function locate(GdImage $photo): ?array
+    {
+        $cake = $this->silhouette->find($photo);
+        $fit = $cake ? $this->fitter->fit($photo, $cake) : null;
+        if ($cake && $fit) {
+            return ['cake' => $cake, 'fit' => $fit];
+        }
+        $drum = $cake ? null : $this->scene->find($photo);
+
+        return $drum ? ['cake' => $this->scene->mask($photo, $drum), 'fit' => $this->scene->fit($photo, $drum)] : null;
     }
 
     /**
@@ -104,6 +135,68 @@ class DesignPhotoReader
         array_walk($old, fn (?string $image) => $this->uploads->delete($image));
 
         return count($found);
+    }
+
+    /**
+     * One topping cut out of the cover photo along an outline drawn by hand, placed like the ones found, with the
+     * photo (or top, the one already painted) with it painted out of the top. Null when nothing can be cut.
+     *
+     * @param  list<array{0: float, 1: float}>  $points  the outline, as shares of the photo
+     * @param  array<string, float>  $fit  CakeDesign::DEFAULT_FIT
+     * @return array{webp: string, count: int, ring: float, size: float, angle: float, kind: string, color: string, top: ?string}|null
+     */
+    public function cutOut(string $file, ?string $top, array $points, array $fit): ?array
+    {
+        $photo = $this->open($file, self::TRACE_SIZE);
+        if (! $photo) {
+            return null;
+        }
+        [$width, $height] = [imagesx($photo), imagesy($photo)];
+
+        $shape = imagecreatetruecolor($width, $height);
+        if ($shape === false) {
+            return null;
+        }
+        $corners = [];
+        foreach ($points as [$x, $y]) {
+            array_push($corners, (int) round($x * ($width - 1)), (int) round($y * ($height - 1)));
+        }
+        imagefilledpolygon($shape, $corners, 0xFFFFFF);
+        $pixels = [];
+        for ($p = 0; $p < $width * $height; $p++) {
+            // Inside the outline, and not the clear background of a cut-out photo.
+            if (imagecolorat($shape, $p % $width, intdiv($p, $width)) && (Pixels::pixel($photo, $p % $width, intdiv($p, $width)) >> 24) < 100) {
+                $pixels[] = $p;
+            }
+        }
+        if (! $pixels || count($pixels) < 0.0002 * $width * $height) {
+            return null;
+        }
+
+        $xs = array_map(fn (int $p) => $p % $width, $pixels);
+        $ys = array_map(fn (int $p) => intdiv($p, $width), $pixels);
+        $set = array_fill_keys($pixels, true);
+        $webp = $this->cutter->cut($photo, 1, $set, $width, [min($xs), max($xs), min($ys), max($ys)]);
+        $cutout = $webp !== null ? @imagecreatefromstring($webp) : false;
+        if ($webp === null || $cutout === false) {
+            return null;
+        }
+
+        $onPhoto = [
+            'x' => $fit['x'] * $width, 'r' => max(1, $fit['r'] * $width),
+            'center' => ($fit['top'] - $fit['top_curve']) * $height, 'curve' => max(1, $fit['top_curve'] * $height),
+        ];
+        $place = $this->toppings->place($pixels, $width, $onPhoto);
+        $under = $top ? $this->open($top, self::TRACE_SIZE) : null;
+        $under ??= $photo;
+
+        return [
+            'webp' => $webp,
+            ...$place,
+            'kind' => 'cutout',
+            'color' => $this->shapes->describe($cutout, $place['size'])['color'],
+            'top' => $this->painter->paint($under, $width / imagesx($under), $set, $width, $onPhoto),
+        ];
     }
 
     /**
@@ -152,7 +245,7 @@ class DesignPhotoReader
         $design->update([
             'fit' => $reading['fit'],
             'toppings' => array_map(fn (array $topping) => [
-                'image' => $this->uploads->storeContents($topping['webp'], 'cake-designs', 'webp'),
+                'image' => isset($topping['webp']) ? $this->uploads->storeContents($topping['webp'], 'cake-designs', 'webp') : null,
                 ...array_diff_key($topping, ['webp' => true]),
             ], $reading['toppings']),
             'top_image' => $reading['top'] !== null ? $this->uploads->storeContents($reading['top'], 'cake-designs', 'webp') : null,
@@ -212,7 +305,7 @@ class DesignPhotoReader
      * with them painted out of the top (WebP contents, null without toppings), or null when the photo can't be read
      * (not an image, too large, or no cake standing out from its background).
      *
-     * @return array{fit: array<string, float>, toppings: list<array{webp: string, count: int, ring: float, size: float, angle: float, kind: string, color: string}>, top: ?string}|null
+     * @return array{fit: array<string, float>, toppings: list<array{webp?: string, count: int, ring: float, size: float, angle: float, kind: string, color: string}>, top: ?string}|null
      */
     public function read(string $file): ?array
     {
@@ -234,14 +327,24 @@ class DesignPhotoReader
         }
         $scale = imagesx($small) / imagesx($photo);
 
-        $cake = $this->silhouette->find($small);
-        $fit = $cake ? $this->fitter->fit($small, $cake) : null;
-
-        if (! $cake || ! $fit) {
+        $found = $this->locate($small);
+        if (! $found) {
             return null;
         }
+        ['cake' => $cake, 'fit' => $fit] = $found;
 
-        ['toppings' => $toppings, 'pixels' => $pixels] = $this->toppings->find($photo, $small, $scale, $cake, $fit['pixels']);
+        // Toppings right round the rim are modelled as a ring: they touch, so they can't be cut out one by one.
+        $ring = $this->ring->find($small, $fit['pixels'], $fit['pixels']['center'] + $fit['pixels']['curve'], $photo);
+        if ($ring) {
+            return ['fit' => $fit['shares'], ...$ring];
+        }
+        // Like toppings standing apart but evenly round are a ring as well: every side of the cake then has them.
+        $ring = $this->spaced->find($photo, $small, $scale, $cake, $fit['pixels']);
+        if ($ring) {
+            return ['fit' => $fit['shares'], ...$ring];
+        }
+
+        ['toppings' => $toppings, 'pixels' => $pixels, 'apart' => $apart] = $this->toppings->find($photo, $small, $scale, $cake, $fit['pixels']);
         foreach ($toppings as $i => $topping) {
             $cutout = @imagecreatefromstring($topping['webp']);
             $toppings[$i] += $cutout ? $this->shapes->describe($cutout, $topping['size']) : ['kind' => 'cutout', 'color' => '#ffffff'];
@@ -250,7 +353,7 @@ class DesignPhotoReader
         return [
             'fit' => $fit['shares'],
             'toppings' => $toppings,
-            'top' => $pixels ? $this->painter->paint($photo, $scale, $pixels, $cake['width'], $fit['pixels']) : null,
+            'top' => $pixels ? $this->painter->paint($photo, $scale, $pixels, $cake['width'], $fit['pixels'], $apart ? $cake['mask'] : null) : null,
         ];
     }
 }

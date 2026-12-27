@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Images\DesignPhoto\ToppingFinder;
 use App\Services\Images\DesignPhoto\ToppingShapes;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,7 +30,7 @@ class UpdateCakeDesignToppingsRequest extends FormRequest
             'toppings.*.color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'toppings.*.count' => ['required', 'integer', 'min:1', 'max:40'],
             'toppings.*.ring' => ['required', 'numeric', 'min:0', 'max:0.95'],
-            'toppings.*.size' => ['required', 'numeric', 'min:0.03', 'max:1'],
+            'toppings.*.size' => ['required', 'numeric', 'min:0.03', 'max:'.ToppingFinder::MAX_SIZE],
             'toppings.*.angle' => ['required', 'numeric', 'min:0', 'max:360'],
         ];
     }

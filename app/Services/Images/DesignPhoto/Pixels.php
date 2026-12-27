@@ -29,7 +29,7 @@ final class Pixels
                 $piece[$p] = true;
                 $x = $p % $width;
                 foreach ([$x > 0 ? $p - 1 : -1, $x < $width - 1 ? $p + 1 : -1, $p - $width, $p + $width] as $q) {
-                    if ($q >= 0 && $q < $width * $height && $solid[$q] && ! isset($seen[$q])) {
+                    if ($q >= 0 && $q < $width * $height && ($solid[$q] ?? false) && ! isset($seen[$q])) {
                         $seen[$q] = true;
                         $stack[] = $q;
                     }

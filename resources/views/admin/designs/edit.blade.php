@@ -195,7 +195,7 @@
                                     <summary class="cursor-pointer text-xs font-bold text-ink">Adjust by hand <span class="font-medium text-ink/80">· only if a blue outline misses the cake</span></summary>
                                     <p class="mt-3 text-xs font-bold uppercase tracking-[0.16em] text-brown">Front photo</p>
                                     <div class="mt-2 grid gap-3 sm:grid-cols-2">
-                                        @foreach (['x' => ['Middle', 0, 1], 'r' => ['Half width', 0.05, 0.5], 'top' => ['Top edge (front)', 0, 1], 'bottom' => ['Bottom edge (front)', 0, 1], 'top_curve' => ['Top curve', 0, 0.3], 'bottom_curve' => ['Bottom curve', 0, 0.3]] as $key => [$label, $min, $max])
+                                        @foreach (['x' => ['Middle', 0, 1], 'r' => ['Half width', 0.05, \App\Models\CakeDesign::MAX_RADIUS], 'top' => ['Top edge (front)', 0, 1], 'bottom' => ['Bottom edge (front)', 0, 1], 'top_curve' => ['Top curve', 0, 0.3], 'bottom_curve' => ['Bottom curve', 0, 0.3]] as $key => [$label, $min, $max])
                                             <label class="block text-xs font-bold text-ink">
                                                 {{ $label }}
                                                 <input type="range" name="{{ $key }}" min="{{ $min }}" max="{{ $max }}" step="0.002" x-model.number="fit.{{ $key }}" class="mt-1 w-full accent-brand">
@@ -235,7 +235,7 @@
                                     <p class="text-xs font-bold text-ink">Toppings <span class="font-medium text-ink/80">· found in the photos and built in 3D</span></p>
                                     <button type="button" @click="addRing()" class="text-xs font-semibold text-primary underline underline-offset-4">+ Add a ring</button>
                                 </div>
-                                <p x-show="!toppings.length" class="admin-hint mt-2">None found. Toppings the same color as the top (chocolate on chocolate) can't be told from it: add them as a ring.</p>
+                                <p x-show="!toppings.length" class="admin-hint mt-2">None cut out to stand by themselves. Piping, roses and other toppings lying on the top are raised in 3D from the photo automatically: check the 3D cake. One that still looks flat can be cut out below, or added as a ring.</p>
                                 <ul class="mt-2 space-y-2">
                                     <template x-for="(topping, i) in toppings" :key="topping.key">
                                         <li class="grid items-end gap-2 rounded-lg border border-line p-2 text-xs sm:grid-cols-[2.5rem_8rem_4rem_1fr_1fr_1fr_auto]">
@@ -258,7 +258,7 @@
                                                 <input type="range" min="0" max="0.95" step="0.01" :name="`toppings[${i}][ring]`" x-model.number="topping.ring" class="mt-2 w-full accent-brand">
                                             </label>
                                             <label class="block font-bold">Size
-                                                <input type="range" min="0.03" max="1" step="0.01" :name="`toppings[${i}][size]`" x-model.number="topping.size" class="mt-2 w-full accent-brand">
+                                                <input type="range" min="0.03" max="{{ \App\Services\Images\DesignPhoto\ToppingFinder::MAX_SIZE }}" step="0.01" :name="`toppings[${i}][size]`" x-model.number="topping.size" class="mt-2 w-full accent-brand">
                                             </label>
                                             <label class="block font-bold">Turn
                                                 <input type="range" min="0" max="360" step="1" :name="`toppings[${i}][angle]`" x-model.number="topping.angle" class="mt-2 w-full accent-brand">
@@ -269,6 +269,26 @@
                                 </ul>
                                 <button type="submit" class="btn-outline btn-sm mt-3">Save toppings</button>
                             </form>
+
+                            {{-- A topping the photo reader missed or cut badly: drawn round by hand --}}
+                            <details class="mt-4 rounded-xl border border-line bg-white p-3">
+                                <summary class="cursor-pointer text-xs font-bold text-ink">Cut a topping out by hand <span class="font-medium text-ink/80">· when one is missing or cut badly</span></summary>
+                                <p class="admin-hint mt-2">Draw round the topping: hold and drag, or click point by point. Then press Cut out. Save other topping changes first, and remove a badly cut one from the list above.</p>
+                                <div class="relative mt-3 max-w-2xl touch-none cursor-crosshair overflow-hidden rounded-xl border border-line bg-white select-none"
+                                     @pointerdown.prevent="tracing = true; $el.setPointerCapture($event.pointerId); tracePoint($event, $el)"
+                                     @pointermove="tracing && tracePoint($event, $el)" @pointerup="tracing = false" @pointercancel="tracing = false">
+                                    <img src="{{ asset($cover->image) }}" alt="{{ $design->name }}: draw round a topping" class="pointer-events-none block h-auto w-full" draggable="false">
+                                    <svg class="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                        <polygon :points="trace.map(([x, y]) => `${x * 100},${y * 100}`).join(' ')" fill="#0ea5e9" fill-opacity="0.25" stroke="#0ea5e9" stroke-width="2" vector-effect="non-scaling-stroke" />
+                                    </svg>
+                                </div>
+                                <form action="{{ route('admin.designs.toppings.trace', $design) }}" method="POST" class="mt-3 flex flex-wrap items-center gap-3">
+                                    @csrf
+                                    <input type="hidden" name="points" :value="JSON.stringify(trace)">
+                                    <button type="submit" class="btn btn-sm" :disabled="trace.length < 3">Cut out</button>
+                                    <button type="button" @click="trace = []" x-show="trace.length" class="text-xs font-semibold text-ink/80 underline underline-offset-4 hover:text-clay">Start again</button>
+                                </form>
+                            </details>
                         </details>
                     </div>
                 @endif
@@ -302,6 +322,15 @@
                 still: true,
                 adjusting: false, // "Adjust by hand" is open: the pictures stay pinned above the sliders
                 status3d: '',
+                trace: [], // the outline being drawn round a topping, [x, y] shares of the front photo
+                tracing: false,
+                tracePoint(event, box) {
+                    const { left, top, width, height } = box.getBoundingClientRect();
+                    const share = (value) => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+                    const point = [share((event.clientX - left) / width), share((event.clientY - top) / height)];
+                    const last = this.trace.at(-1);
+                    if (this.trace.length < 600 && (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) > 0.004)) this.trace.push(point);
+                },
                 // A new ring of toppings (chocolate kisses between the swirls, say): edited in place, then saved.
                 addRing() {
                     const ring = this.toppings.find((topping) => topping.count > 3);
