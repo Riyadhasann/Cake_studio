@@ -84,6 +84,7 @@ test('the design page offers active designs that have a photo, with every photo 
         'fit' => CakeDesign::DEFAULT_FIT,
         'toppings' => [],
         'top_image' => null,
+        'front_image' => null,
         // No top photo: the top is read from the cover
         'top_photo' => null,
         'top_fit' => CakeDesign::DEFAULT_TOP_FIT,

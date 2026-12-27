@@ -160,7 +160,7 @@ class CakeDesignController extends Controller
     /** Orders keep the design's name (the link to it is cleared). Its photos are deleted. */
     public function destroy(CakeDesign $design): RedirectResponse
     {
-        $images = $design->frames->pluck('image')->merge(array_column($design->toppingList(), 'image'))->push($design->top_image, $design->top_photo)->filter();
+        $images = $design->frames->pluck('image')->merge(array_column($design->toppingList(), 'image'))->push($design->top_image, $design->front_image, $design->top_photo)->filter();
         $design->delete();
         $images->each(fn (string $image) => $this->uploads->delete($image));
 

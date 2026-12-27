@@ -63,6 +63,7 @@ class CakeStudioController extends Controller
                 'fit' => $design->fitOrDefault(),
                 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList()),
                 'top_image' => $design->top_image ? asset($design->top_image) : null,
+                'front_image' => $design->front_image ? asset($design->front_image) : null,
                 'top_photo' => $design->top_photo ? asset($design->top_photo) : null,
                 'top_fit' => $design->topFitOrDefault(),
             ])

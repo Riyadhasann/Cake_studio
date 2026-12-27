@@ -32,6 +32,7 @@ class CakeDesign extends Model
         'fit',
         'toppings',
         'top_image',
+        'front_image',
         'top_photo',
         'top_fit',
     ];

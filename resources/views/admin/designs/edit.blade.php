@@ -64,7 +64,7 @@
                 </div>
 
                 @if ($cover)
-                    <div x-data="designFit(@js($design->fitOrDefault()), @js($design->topFitOrDefault()), @js(['image' => asset($cover->image), 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(), 'turn' => $design->spins(), 'frameFits' => $design->frameFits(), 'topImage' => $design->top_image ? asset($design->top_image) : null, 'topPhoto' => $design->top_photo ? asset($design->top_photo) : null, 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList())]))"
+                    <div x-data="designFit(@js($design->fitOrDefault()), @js($design->topFitOrDefault()), @js(['image' => asset($cover->image), 'frames' => $design->frames->map(fn ($frame) => asset($frame->image))->values()->all(), 'turn' => $design->spins(), 'frameFits' => $design->frameFits(), 'topImage' => $design->top_image ? asset($design->top_image) : null, 'frontImage' => $design->front_image ? asset($design->front_image) : null, 'topPhoto' => $design->top_photo ? asset($design->top_photo) : null, 'toppings' => array_map(fn (array $topping) => [...$topping, 'image' => $topping['image'] ? asset($topping['image']) : null], $design->toppingList())]))"
                          class="mt-5 grid gap-4 lg:grid-cols-2">
                         {{-- Step 1: the sides --}}
                         <div class="rounded-xl border border-line bg-white p-4">
@@ -379,7 +379,7 @@
                     this.$watch('toppings', later);
                 },
                 async draw() {
-                    await viewer?.render({ kg: 2, layers: [], design: { image: design.image, frames: design.frames, turn: design.turn, frameFits: design.frameFits, fit: { ...this.fit }, toppings: this.toppings.map(({ from, key, ...topping }) => topping), topImage: design.topImage, topPhoto: design.topPhoto, topFit: { ...this.top } } });
+                    await viewer?.render({ kg: 2, layers: [], design: { image: design.image, frames: design.frames, turn: design.turn, frameFits: design.frameFits, fit: { ...this.fit }, toppings: this.toppings.map(({ from, key, ...topping }) => topping), topImage: design.topImage, frontImage: design.frontImage, topPhoto: design.topPhoto, topFit: { ...this.top } } });
                     viewer?.showFront(this.still);
                 },
                 front() {

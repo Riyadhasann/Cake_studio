@@ -4,9 +4,11 @@
  * RGBA), so nothing here needs three.js or a canvas.
  */
 
+import { lensOf } from './photo-camera.js';
+
 const REACH = 1.12; // how far round from the front (radians) the photo is read for the repeat: past it it is too foreshortened
 const OVERLAP = 0.26; // how wide (radians) the copies overlap; the join is cut through where they differ least
-const REPEAT = { min: 1.3, max: 1.98 }; // the width of the repeated piece (radians): 3 to 5 fit round the cake
+const REPEAT = { min: 1.65, max: 1.98 }; // the width of the repeated piece (radians): 3 to 5 fit round the cake
 const ONCE = { differ: 25, worse: 1.12 }; // a side whose best repeat still differs this much (0 to 255) shows a picture of its own (a banner): the widest piece round the front is taken, if it is at most this many times worse
 const MAX_STRETCH = 0.12; // how much a copy may be widened or narrowed so a whole number of them fits
 const FEATHER = 2; // softness of the join, in columns either side
@@ -74,12 +76,13 @@ export function repeatSide(photo, fit, width, height) {
 
     // The photo's front unrolled flat.
     const strip = new Float32Array(columns * height * 3);
+    const lens = lensOf(photo, fit);
     for (let x = 0; x < columns; x++) {
-        const phi = angleOf(x);
-        const lift = 1 - Math.cos(phi);
+        const across = lens.across(angleOf(x));
+        const lift = 1 - Math.sqrt(1 - across * across);
         const top = fit.top - fit.top_curve * lift;
         const bottom = fit.bottom - fit.bottom_curve * lift;
-        const px = (fit.x + fit.r * Math.sin(phi)) * photo.width - 0.5;
+        const px = (fit.x + fit.r * across) * photo.width - 0.5;
         for (let y = 0; y < height; y++) {
             sample(photo, px, (top + (bottom - top) * ((y + 0.5) / height)) * photo.height - 0.5, strip, (y * columns + x) * 3);
         }
@@ -169,15 +172,17 @@ function twoSided(photo, fit) {
 function foldSide(photo, fit, width, height) {
     const data = new Uint8ClampedArray(width * height * 4);
     const pixel = [0, 0, 0];
+    const lens = lensOf(photo, fit);
     for (let x = 0; x < width; x++) {
         const angle = ((x + 0.5) / width) * Math.PI * 2;
         const round = Math.asin(Math.min(1, Math.abs(Math.sin(angle)))); // from the front, or from the back
         // Past FOLD the photo is too foreshortened to stretch over the rest: it is read back towards the front again.
         const phi = round <= FOLD ? round : 2 * FOLD - round;
-        const lift = 1 - Math.cos(phi);
+        const across = lens.across(phi);
+        const lift = 1 - Math.sqrt(1 - across * across);
         const top = fit.top - fit.top_curve * lift;
         const bottom = fit.bottom - fit.bottom_curve * lift;
-        const px = (fit.x + Math.sign(Math.sin(angle)) * fit.r * Math.sin(phi)) * photo.width - 0.5;
+        const px = (fit.x + Math.sign(Math.sin(angle)) * fit.r * across) * photo.width - 0.5;
         for (let y = 0; y < height; y++) {
             sample(photo, px, (top + (bottom - top) * ((y + 0.5) / height)) * photo.height - 0.5, pixel, 0);
             data.set([pixel[0], pixel[1], pixel[2], 255], (y * width + x) * 4);

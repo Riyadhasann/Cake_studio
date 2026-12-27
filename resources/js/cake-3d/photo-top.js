@@ -7,9 +7,11 @@
  * here needs three.js or a canvas.
  *
  * Lengths are shares of the cake's radius: (x, z) a point on the top (z towards the camera), h its height, and in the
- * photo u to the right and v down from the top's middle. The photo sees (x, z, h) at u = x, v = z * sin - h * cos, sin
- * and cos being of the angle it looks down at.
+ * photo u to the right and v down from the top's middle. Where the photo sees (x, z, h) is
+ * photoLens() in photo-camera.js; sin and cos are of the angle it looks down at.
  */
+
+import { photoLens } from './photo-camera.js';
 
 export const TOP_SHAPE = { rise: 0.95, most: 0.24, detail: 0.03 }; // a topping's height per half width, the highest, and how much its light and dark parts rise and sink
 const STEP = 1 / 128; // the photo and the top are read this finely
@@ -123,7 +125,8 @@ export function photoTop(photo, fit, cover = null) {
     const wide = fit.r * photo.width;
     const sin = clamp((fit.top_curve * photo.height) / wide, 0.05, 0.9);
     if (cover && sin < LEVEL) return null;
-    const cos = Math.sqrt(1 - sin * sin);
+    const lens = photoLens(sin);
+    const { cos } = lens;
     const middle = { x: fit.x * photo.width, y: (fit.top - fit.top_curve) * photo.height };
 
     // The photo's view of the top, and of what rises above its back edge.
@@ -229,8 +232,8 @@ export function photoTop(photo, fit, cover = null) {
         for (const q of [k - 1, k + 1, k - width, k + width]) if (inOwn[q] > inOwn[k] + 0.7) ridge = false;
         if (!ridge) continue;
         const reach = Math.min(far[k], inOwn[k] * 1.12) * STEP;
-        const x = us(k);
-        const z = (vs(k) + reach * squash) / sin - reach;
+        const [x, low] = lens.place(us(k), vs(k) + reach * squash);
+        const z = low - reach;
         const edge = Math.hypot(x, z) + reach * 0.9;
         const pull = edge > 1 ? Math.max(0, 1 - (edge - 1) / Math.hypot(x, z)) : 1;
         const tall = Math.min(TOP_SHAPE.most, reach * TOP_SHAPE.rise);
@@ -274,7 +277,7 @@ export function photoTop(photo, fit, cover = null) {
         const x = ((at % across) + 0.5) * STEP - 1;
         let z = (Math.floor(at / across) + 0.5) * STEP - 1;
         if (owner[at] >= 0) z = middleOf[owner[at]][1] + Math.abs(z - middleOf[owner[at]][1]);
-        const k = cellAt(x, z * sin - h * cos);
+        const k = cellAt(...lens.see(x, z, h));
         return Math.max(0, h + TOP_SHAPE.detail * clamp((parts[k] - slow[k]) / 30, -1, 1) * Math.min(1, h / 0.06));
     }), across, across, 1);
 
@@ -316,10 +319,10 @@ export function photoTop(photo, fit, cover = null) {
         // On the top itself: behind a topping the photo doesn't show it, and where a topping leans over it in the photo
         // it is only the photo's as long as it is seen from there.
         const behind = hidden(x, z, h) ? 1 : 0;
-        return { middle: [x, z], loose: 0, bare: behind, turned: behind || raised[cellAt(x, z * sin - h * cos)] ? 1 : 0, tile: [0, 0, 0] };
+        return { middle: [x, z], loose: 0, bare: behind, turned: behind || raised[cellAt(...lens.see(x, z, h))] ? 1 : 0, tile: [0, 0, 0] };
     };
 
-    const view = { sin, cos, x: fit.x, y: middle.y / photo.height, u: fit.r, v: wide / photo.height };
+    const view = { lens, sin, cos, x: fit.x, y: middle.y / photo.height, u: fit.r, v: wide / photo.height };
     const bleed = (picture) => {
         // For every cell of the background the nearest one well inside the cake, found in two sweeps.
         const inside = depth(shown, width, height);
@@ -356,7 +359,7 @@ export function photoTop(photo, fit, cover = null) {
 
     const atlas = (picture) => toppingPictures(picture, { owners, rgb, middleOf, reaches, tiles, cellAt, view });
 
-    return { heightAt, look, atlas, clean: cleanTop(rgb, raised, shown, cellAt, sin), view, bleed };
+    return { heightAt, look, atlas, clean: cleanTop(rgb, raised, shown, cellAt, lens), view, bleed };
 }
 
 /**
@@ -416,8 +419,9 @@ function toppingPictures(picture, { owners, rgb, middleOf, reaches, tiles, cellA
             for (let turn = 0; turn < 2 && !found; turn++) {
                 const j = turn ? twins[i] : i;
                 if (j < 0) break;
-                const v = middleOf[j][1] * view.sin + dv * reaches[j];
-                const [x, off] = [middleOf[j][0], du * reaches[j]];
+                const [x, down] = view.lens.see(...middleOf[j]);
+                const v = down + dv * reaches[j];
+                const off = du * reaches[j];
                 const u = has(j, x + off, v) ? x + off : x - off;
                 if (u === x - off && !has(j, u, v)) continue;
                 copy(u, v, turn ? alike : [1, 1, 1], to);
@@ -662,13 +666,13 @@ function toppingCells(rgb, shown, within, width, height) {
 }
 
 /** The top seen from above without its toppings: where one stood, the colors round it run together (with nothing of the top near, its own colors). */
-function cleanTop(rgb, raised, shown, cellAt, sin) {
+function cleanTop(rgb, raised, shown, cellAt, lens) {
     let level = { size: 256, sum: new Float32Array(256 * 256 * 4) };
     for (let j = 0; j < 256; j++) {
         for (let i = 0; i < 256; i++) {
             const [x, z] = [(i + 0.5) / 128 - 1, (j + 0.5) / 128 - 1];
             if (Math.hypot(x, z) > 0.96) continue;
-            const k = cellAt(x, z * sin);
+            const k = cellAt(...lens.see(x, z));
             if (!shown[k]) continue;
             const weight = raised[k] ? 0.03 : 1;
             level.sum.set([rgb[0][k] * weight, rgb[1][k] * weight, rgb[2][k] * weight, weight], (j * 256 + i) * 4);

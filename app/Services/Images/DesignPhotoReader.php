@@ -3,6 +3,7 @@
 namespace App\Services\Images;
 
 use App\Models\CakeDesign;
+use App\Services\Images\DesignPhoto\CakeCutter;
 use App\Services\Images\DesignPhoto\CakeFitter;
 use App\Services\Images\DesignPhoto\Pixels;
 use App\Services\Images\DesignPhoto\SceneOutline;
@@ -42,6 +43,12 @@ class DesignPhotoReader
     /** Photos are cut by hand at up to this size: sharp enough for the 3D cake, and light on memory. */
     private const TRACE_SIZE = 1400;
 
+    /** The whole cake is cut out at up to this size. */
+    private const FRONT_SIZE = 1600;
+
+    /** @var array{photo: string, found: array{cake: Cake, fit: array{shares: array<string, float>, pixels: FitPixels}, plain: bool}|null}|null */
+    private ?array $last = null;
+
     public function __construct(
         private PublicUploads $uploads,
         private Silhouette $silhouette,
@@ -53,6 +60,7 @@ class DesignPhotoReader
         private ToppingShapes $shapes,
         private ToppingRing $ring,
         private SpacedRing $spaced,
+        private CakeCutter $cake,
     ) {}
 
     /**
@@ -78,7 +86,8 @@ class DesignPhotoReader
      */
     public function measureFrames(CakeDesign $design, bool $again = false): void
     {
-        foreach ($design->frames()->get() as $frame) {
+        // The cover last: where its cake is, is needed again right after (located()).
+        foreach ($design->frames()->get()->reverse() as $frame) {
             if (! $again && $frame->fit !== null) {
                 continue;
             }
@@ -96,26 +105,43 @@ class DesignPhotoReader
     public function readFit(string $file): ?array
     {
         $photo = $this->open($file, self::READ_SIZE);
-        $found = $photo ? $this->locate($photo) : null;
+        $found = $photo ? $this->located($file, $photo) : null;
 
         return $found ? $found['fit']['shares'] : null;
     }
 
     /**
+     * locate(), remembered for the photo read last: measuring a design reads its cover several times over, and finding a
+     * cake in a real room takes seconds.
+     *
+     * @return array{cake: Cake, fit: array{shares: array<string, float>, pixels: FitPixels}, plain: bool}|null
+     */
+    private function located(string $file, GdImage $small): ?array
+    {
+        $photo = (string) md5_file($file);
+        if ($this->last === null || $this->last['photo'] !== $photo) {
+            $this->last = null;
+            $this->last = ['photo' => $photo, 'found' => $this->locate($small)];
+        }
+
+        return $this->last['found'];
+    }
+
+    /**
      * The cake in a photo and where it sits: told from a plain background, or found in the place it was photographed.
      *
-     * @return array{cake: Cake, fit: array{shares: array<string, float>, pixels: FitPixels}}|null
+     * @return array{cake: Cake, fit: array{shares: array<string, float>, pixels: FitPixels}, plain: bool}|null
      */
     private function locate(GdImage $photo): ?array
     {
         $cake = $this->silhouette->find($photo);
         $fit = $cake ? $this->fitter->fit($photo, $cake) : null;
         if ($cake && $fit) {
-            return ['cake' => $cake, 'fit' => $fit];
+            return ['cake' => $cake, 'fit' => $fit, 'plain' => true];
         }
         $drum = $cake ? null : $this->scene->find($photo);
 
-        return $drum ? ['cake' => $this->scene->mask($photo, $drum), 'fit' => $this->scene->fit($photo, $drum)] : null;
+        return $drum ? ['cake' => $this->scene->mask($photo, $drum), 'fit' => $this->scene->fit($photo, $drum), 'plain' => false] : null;
     }
 
     /**
@@ -241,18 +267,51 @@ class DesignPhotoReader
             return false;
         }
 
-        $old = [...array_column($design->toppingList(), 'image'), $design->top_image];
+        $old = [...array_column($design->toppingList(), 'image'), $design->top_image, $design->front_image];
+        $front = $this->cutFront($cover);
         $design->update([
             'fit' => $reading['fit'],
             'toppings' => array_map(fn (array $topping) => [
                 'image' => isset($topping['webp']) ? $this->uploads->storeContents($topping['webp'], 'cake-designs', 'webp') : null,
                 ...array_diff_key($topping, ['webp' => true]),
             ], $reading['toppings']),
+            'front_image' => $front !== null ? $this->uploads->storeContents($front, 'cake-designs', 'webp') : null,
             'top_image' => $reading['top'] !== null ? $this->uploads->storeContents($reading['top'], 'cake-designs', 'webp') : null,
         ]);
         array_walk($old, fn (?string $image) => $this->uploads->delete($image));
 
         return true;
+    }
+
+    /** Cuts the whole cake out of the design's cover photo again (CakeDesign::$front_image), leaving the rest as it is. */
+    public function fitFront(CakeDesign $design): bool
+    {
+        $cover = $this->uploads->file($design->frames()->first()?->image);
+        $front = $cover ? $this->cutFront($cover) : null;
+        $old = $design->front_image;
+        $design->update(['front_image' => $front !== null ? $this->uploads->storeContents($front, 'cake-designs', 'webp') : null]);
+        $this->uploads->delete($old);
+
+        return $front !== null;
+    }
+
+    /** The whole cake cut out of a side photo (WebP contents), or null when it can't be read. */
+    public function cutFront(string $file): ?string
+    {
+        $small = $this->open($file, self::READ_SIZE);
+        $found = $small ? $this->located($file, $small) : null;
+        if (! $found) {
+            return null;
+        }
+        // Opened only now: finding the cake needs the memory.
+        $photo = $this->open($file, self::FRONT_SIZE);
+        if (! $photo) {
+            return null;
+        }
+        ['shares' => $shares, 'pixels' => $pixels] = $found['fit'];
+        $height = imagesy($small);
+
+        return $this->cake->cut($photo, $small, $found['cake'], $pixels, $shares['bottom'] * $height, $shares['bottom_curve'] * $height, $found['plain']);
     }
 
     /**
@@ -327,7 +386,7 @@ class DesignPhotoReader
         }
         $scale = imagesx($small) / imagesx($photo);
 
-        $found = $this->locate($small);
+        $found = $this->located($file, $small);
         if (! $found) {
             return null;
         }

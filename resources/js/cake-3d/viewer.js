@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { fillClear, paintTop, readTop, repeatSide, samePhoto } from './photo-wrap.js';
 import { photoTop } from './photo-top.js';
 import { runOut, toppingBody } from './topping-body.js';
+import { FAR, lensOf, solveCamera } from './photo-camera.js';
 import { designBody, findPiping, topRelief } from './design-body.js';
 
 /*
@@ -61,6 +62,12 @@ export const TURN_BLEND = 0.35; // how wide (radians, at most) neighbouring phot
 export const PHOTO_TOP = 0.995; // a photo cake's printed picture: its radius as a share of the cake's (it covers the whole top and curves over the rounded edge)
 export const CONTACT_SHADE = 0.45; // how dark the soft shadow is where the cake stands on the plate (0 = none)
 const SEGMENTS = 192;
+/**
+ * The photographed front (photoFront()): how far (radians) the cake has turned from it when the modelled toppings
+ * appear behind the photo and when the photo fades off it, and how finely the photo is laid on the cake.
+ */
+const FRONT = { model: [0.02, 0.09], photo: [0.09, 0.3], grid: [96, 96] };
+const STAND_FOOT = -0.66; // the bottom of the stand, in radii below the cake
 const STRIP_RATIO = 6; // wider than this (width / height) is a strip, wrapped once around the cake
 
 const VIEWS = { front: 1.4, angle: 1.13, top: 0.16 }; // camera angle from straight above, in radians
@@ -246,6 +253,23 @@ export function createCakeViewer(container) {
         });
     }
 
+    // Seen from where it was photographed a design is the photo itself (photoFront()); behind it stands the modelled
+    // cake, without its toppings. As it turns away those appear, then the photo fades off.
+    function fadeFront() {
+        const front = cake?.userData.front;
+        if (!front) return;
+        const away = Math.abs(Math.atan2(camera.position.x, camera.position.z));
+        // A photo that cuts the cake off at its sides needs the model beside it from the start.
+        const model = front.cutOff ? 1 : smoothstep(FRONT.model[0], FRONT.model[1], away);
+        const photo = 1 - smoothstep(FRONT.photo[0], FRONT.photo[1], away);
+        front.mesh.visible = photo > 0;
+        front.mesh.material.opacity = photo;
+        front.behind.forEach(({ material, opacity, transparent }) => {
+            material.transparent = transparent || model < 1;
+            material.opacity = opacity * model;
+        });
+    }
+
     // Draw only while the viewer is on screen and the tab is visible, and then only frames where something changed:
     // the camera moved (a drag, the slow turn, a camera move) or the cake did (redraw()). A still cake costs nothing.
     let onScreen = true;
@@ -262,6 +286,7 @@ export function createCakeViewer(container) {
         if (!tweening && !moved && !dirty) return;
         dirty = false;
         fadeToppings();
+        fadeFront();
         standOnTable();
         renderer.render(scene, camera);
     };
@@ -322,6 +347,17 @@ export function createCakeViewer(container) {
         setTimeout(() => { shot.remove(); if (still === shot) still = null; }, ms + 100);
     }
 
+    // Where the camera stands for a design: seen nearly from the side, the stand's plate must fit across, the cake with
+    // its toppings (about a third of the radius above its top) and the stand top to bottom.
+    function frameDesign(height, foot, radius) {
+        const halfV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const plate = radius * 1.21;
+        const across = (plate * 1.08) / (halfV * camera.aspect);
+        const tall = (((height + radius * 0.35 - foot) / 2) * 1.08) / halfV;
+
+        return { distance: Math.max(across, tall) + plate, targetY: (height + radius * 0.35 + foot) / 2 };
+    }
+
     async function render(spec) {
         const token = ++renderToken;
         clearTimeout(writeTimer);
@@ -341,7 +377,7 @@ export function createCakeViewer(container) {
         const toppings = design?.toppings ?? [];
         const frames = design?.turn !== false && (design?.frames ?? []).length > 1 ? design.frames : [];
         const urls = design
-            ? [...new Set([design.image, design.topImage, design.topPhoto, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
+            ? [...new Set([design.image, design.topImage, design.frontImage, design.topPhoto, ...frames, ...toppings.map((topping) => topping.image)].filter(Boolean))]
             : [...new Set(layers.flatMap((layer) => [layer.sponge?.side, layer.cream?.side]).concat(topCream.top, spec?.photo).filter(Boolean))];
         const loaded = new Map(await Promise.all(urls.map(async (url) => [url, await loadTexture(url)])));
         if (token !== renderToken) return; // a newer pick arrived while loading
@@ -353,7 +389,7 @@ export function createCakeViewer(container) {
         const first = !cake;
         const built = photo
             ? buildDesignCake(photo, design.fit, toppings.filter((t) => modelled(t) || loaded.get(t.image)).map((t) => ({ ...t, texture: loaded.get(t.image) ?? null })), radius, anisotropy, loaded.get(design.topImage), turn.every(Boolean) ? turn : [],
-                loaded.get(design.topPhoto) ? { texture: loaded.get(design.topPhoto), fit: design.topFit } : null, design.frameFits ?? [])
+                loaded.get(design.topPhoto) ? { texture: loaded.get(design.topPhoto), fit: design.topFit } : null, design.frameFits ?? [], (height) => frameDesign(height, STAND_FOOT * radius, radius), loaded.get(design.frontImage))
             : buildCake(layers, radius, loaded, anisotropy, loaded.get(spec?.photo) ?? null);
         // Its materials are made ready on the graphics card first (in the background where the browser can), so
         // showing it never stalls a frame.
@@ -403,19 +439,10 @@ export function createCakeViewer(container) {
         // The narrower of the two view angles decides: the stage is taller than wide.
         const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
         const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
-        let distance;
-        if (photo) {
-            // Seen nearly from the side: the stand's plate must fit across, the cake with its toppings and the stand top to bottom.
-            const plate = radius * 1.21;
-            const across = plate * 1.08 / Math.tan(halfH);
-            const tall = ((height + radius * 0.35 - built.foot) / 2) * 1.08 / Math.tan(halfV);
-            distance = Math.max(across, tall) + plate;
-        } else {
-            const reach = Math.hypot(radius * 1.25, (height - built.foot) / 2 + 0.2);
-            distance = (reach / Math.sin(Math.min(halfV, halfH))) * 1.08;
-        }
-        // The toppings stand about a third of the radius above a design's top.
-        fit = { distance, targetY: photo ? (height + radius * 0.35 + built.foot) / 2 : (height + built.foot) / 2 };
+        const reach = Math.hypot(radius * 1.25, (height - built.foot) / 2 + 0.2);
+        fit = photo
+            ? frameDesign(height, built.foot, radius)
+            : { distance: (reach / Math.sin(Math.min(halfV, halfH))) * 1.08, targetY: (height + built.foot) / 2 };
         controls.minDistance = fit.distance * 0.55;
         controls.maxDistance = fit.distance * 1.6;
         moveCamera(first ? 0 : 600, turnToFront ? 0 : null);
@@ -590,16 +617,22 @@ const DEFAULT_TOP_FIT = { x: 0.5, y: 0.5, r: 0.45, turn: 0, oval: 1 };
  * Returns { group, height, foot, viewPhi, tilts } (viewPhi: the camera angle the photo was taken from; tilts: there is
  * a top photo to look down on).
  */
-function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = [], topPhoto = null, frameFits = []) {
+function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = null, turn = [], topPhoto = null, frameFits = [], frame = null, frontCut = null) {
     const fit = { ...DEFAULT_FIT, ...(fitIn ?? {}) };
     const aspect = photo.image.width / photo.image.height; // photo width per height
     // Photo heights, in photo widths: the unit radius (fit.r) is in widths too.
     const perWidth = (share) => share / aspect;
-    const height = radius * perWidth(fit.bottom - fit.top) / fit.r;
     // How far from above it was photographed. When the photo cuts the cake off at its sides, the widest part of the
     // top's ellipse isn't in it and its curve reads too flat: the bottom's, seen longer, tells it better.
     const tilt = fit.r > 0.5 ? Math.max(fit.top_curve, fit.bottom_curve * 0.95) : fit.top_curve;
-    const viewPhi = Math.PI / 2 - Math.asin(Math.min(0.9, perWidth(tilt) / fit.r));
+    // The photo sees the side foreshortened: how high the cake really is, and from where the stage shows it as photographed.
+    const solved = solveCamera(perWidth(tilt) / fit.r, perWidth(fit.bottom - fit.top) / fit.r, (tall) => {
+        const { distance, targetY } = frame(tall * radius);
+        return { distance: distance / radius, targetY: targetY / radius };
+    });
+    const height = radius * solved.height;
+    const viewPhi = solved.phi;
+    const lens = lensOf(photo.image, fit);
 
     const map = photo.clone();
     map.anisotropy = anisotropy;
@@ -624,7 +657,10 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
     const sidePixels = pixelsOf(unrolled.image, 2048);
 
     // The top: a point (x, z) on it is seen in the photo across the ellipse of the top (z towards the camera is lower).
-    let topUv = (x, z) => uvAt(fit.x + fit.r * x, fit.top - fit.top_curve + fit.top_curve * z);
+    let topUv = (x, z) => {
+        const [u, v] = lens.see(x, z);
+        return uvAt(fit.x + fit.r * u, fit.top - fit.top_curve + (fit.top_curve * v) / lens.sin);
+    };
     let relief = null;
     // The top without the photo's toppings printed on it (they stand on it instead), so nothing smears as it turns:
     // the photo with them painted out when the server made one, else their colors filled away here. A photo taken
@@ -734,10 +770,47 @@ function buildDesignCake(photo, fitIn, toppings, radius, anisotropy, cleanTop = 
 
     if (topPhoto && fading.length) group.userData.fadeToppings = { materials: fading, phi: viewPhi };
 
+    // Its front: the cake as photographed.
+    if (frontCut) {
+        const materials = new Set();
+        group.traverse((object) => object !== body && [object.material].flat().filter(Boolean).forEach((material) => materials.add(material)));
+        const mesh = photoFront(frontCut, fit, tilt, radius, topY, anisotropy);
+        group.add(mesh);
+        group.userData.front = { mesh, cutOff: fit.x - fit.r < 0 || fit.x + fit.r > 1, behind: [...materials].map((material) => ({ material, opacity: material.opacity, transparent: material.transparent })) };
+    }
+
     // The pedestal stand from the photos: a wide plate on a slim stem and a flared foot, in champagne gold.
     const foot = addStand(group, radius);
 
     return { group, height, foot, viewPhi, tilts: Boolean(topPhoto) };
+}
+
+/**
+ * The cake cut out of its photo (CakeDesign::$front_image) as a surface in 3D: every point of the photo lies where the
+ * cake is there (on its side, on its top, or standing at the top's back edge), so from the photo's own angle it is the
+ * photo and it moves with the cake as that starts to turn. Drawn over the cake: fadeFront() fades between them.
+ */
+function photoFront(texture, fit, tilt, radius, topY, anisotropy) {
+    const lens = lensOf(texture.image, { ...fit, top_curve: tilt });
+    const [columns, rows] = FRONT.grid;
+    const { width, height } = texture.image;
+    const geometry = new THREE.PlaneGeometry(1, 1, columns, rows);
+    const position = geometry.attributes.position;
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < position.count; i++) {
+        const u = (uv.getX(i) - fit.x) / fit.r;
+        const v = ((1 - uv.getY(i) - (fit.top - tilt)) * height) / (fit.r * width);
+        const [x, y, z] = lens.onCake(u, v);
+        position.setXYZ(i, x * radius, topY + y * radius, z * radius);
+    }
+    const map = texture.clone();
+    map.anisotropy = anisotropy;
+    map.needsUpdate = true;
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    mesh.renderOrder = 10;
+    mesh.frustumCulled = false;
+
+    return mesh;
 }
 
 /** photoTop(), kept for the picture and fit it was last read with: changing a topping or going back to a design is then instant. */
@@ -1058,6 +1131,7 @@ function turnTexture(reads, fits) {
         }
     };
 
+    const lenses = reads.map((read, k) => lensOf(read, fits[k]));
     const half = Math.PI / n; // each photo is nearest for half the spacing either side
     const blend = Math.min(TURN_BLEND, half * 0.5);
     const limit = half + blend;
@@ -1078,9 +1152,10 @@ function turnTexture(reads, fits) {
             const weight = 1 - smoothstep(half - blend, half + blend, away);
             if (weight <= 0) continue;
             const read = Math.sign(phi) * designAngle(away, limit);
-            const lift = 1 - Math.cos(read);
             const f = fits[k];
-            seen.push({ k, weight, x: f.x + f.r * Math.sin(read), top: f.top - f.top_curve * lift, bottom: f.bottom - f.bottom_curve * lift });
+            const across = lenses[k].across(read);
+            const lift = 1 - Math.sqrt(1 - across * across);
+            seen.push({ k, weight, x: f.x + f.r * across, top: f.top - f.top_curve * lift, bottom: f.bottom - f.bottom_curve * lift });
         }
         const total = seen.reduce((sum, s) => sum + s.weight, 0) || 1;
 
@@ -1174,7 +1249,7 @@ function pixelsOf(source, maxWidth) {
 
 /** A pedestal cake stand (the cake sits at y = 0): { geometry, foot } where foot is the height of its base. */
 function standGeometry(R) {
-    const foot = -0.66 * R;
+    const foot = STAND_FOOT * R;
     // From the middle of the base, out round the flared foot, up the stem, out under the plate, round its lip, to the middle of the top.
     const outline = new THREE.SplineCurve([
         [0.001, foot], [0.4 * R, foot], [0.46 * R, foot + 0.02 * R], [0.42 * R, foot + 0.05 * R], [0.25 * R, foot + 0.1 * R],
@@ -1798,6 +1873,7 @@ function photoMaterial(map, shade, topMap, bareMap = null, view = null, toppingM
     return new THREE.ShaderMaterial({
         defines: bareMap ? { RAISED: '' } : {},
         uniforms: { map: { value: map }, shade: { value: shade }, topMap: { value: topMap }, bareMap: { value: bareMap }, toppingMap: { value: toppingMap },
+            lens: { value: view ? new THREE.Vector4(FAR, view.lens.widest, view.lens.middle, view.lens.half) : null },
             lookDown: { value: view ? new THREE.Vector2(view.sin, view.cos) : null }, photoAt: { value: view ? new THREE.Vector4(view.x, view.y, view.u, view.v) : null } },
         vertexShader: `
             attribute vec2 uv1;
@@ -1845,6 +1921,7 @@ function photoMaterial(map, shade, topMap, bareMap = null, view = null, toppingM
                 uniform sampler2D bareMap;
                 uniform sampler2D toppingMap;
                 flat varying vec3 vTile;
+                uniform vec4 lens; // photoLens() in photo-camera.js
                 uniform vec2 lookDown;
                 uniform vec4 photoAt;
                 varying vec3 vSpot;
@@ -1856,7 +1933,8 @@ function photoMaterial(map, shade, topMap, bareMap = null, view = null, toppingM
                 #ifdef RAISED
                     // Where the photo shows this point.
                     vec2 at = vSpot.xy * min(1.0, 0.985 / max(0.001, length(vSpot.xy)));
-                    vec2 seen = vec2(at.x, at.y * lookDown.x - vSpot.z * lookDown.y);
+                    float near = 1.0 / (1.0 - (at.y * lookDown.y + vSpot.z * lookDown.x) / lens.x);
+                    vec2 seen = vec2(at.x * near / lens.y, lookDown.x * (at.y * near - lens.z) / lens.w - vSpot.z * lookDown.y * near / lens.y);
                     vec3 top = texture2D(topMap, vec2(photoAt.x + seen.x * photoAt.z, 1.0 - photoAt.y - seen.y * photoAt.w)).rgb;
                     // Once the cake has turned, what the photo couldn't show is seen too.
                     float turned = smoothstep(0.02, 0.16, 1.0 - normalize(cameraPosition.xz).y);
